@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>點名系統測試版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #121212; color: #e5e7eb; font-family: "Noto Sans TC", sans-serif; }
+  </style>
+</head>
+<body class="p-3 max-w-xl mx-auto space-y-4">
+
+  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-1">
+    <h1 class="text-sm font-bold text-white">📋 閒置人員點名（獨立測試版）</h1>
+    <p class="text-[11px] text-gray-400">不會動到原本系統與資料庫，純粹讓你體驗點名手感。</p>
+  </div>
+
+  <!-- 假哨表：讓你看得出「排哨的人會自動被扣掉」 -->
+  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-bold text-sky-300">模擬當前哨段排班（預設扣掉這兩人）</h2>
+      <span id="mockShiftLabel" class="text-[11px] font-mono text-emerald-300"></span>
+    </div>
+    <div id="mockShiftInfo" class="text-xs text-gray-300 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-2"></div>
+  </div>
+
+  <!-- 點名主區塊 -->
+  <div id="dutyRollCallCard" class="bg-[#1e1e1e] border border-emerald-700/50 rounded-xl p-3 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <h3 class="text-xs font-bold text-emerald-300">✅ 應到閒置人員</h3>
+        <span id="dutyRollCallNowBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/40"></span>
+        <span id="dutyRollCallCount" class="text-[11px] text-gray-300"></span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="dutyRefreshRollCallBtn" type="button" class="px-2 py-1 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-gray-200 text-[11px] font-bold">抓現在時間</button>
+        <button id="dutyCopyRollCallBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold">複製點名</button>
+      </div>
+    </div>
+    <div id="dutyRollCallList" class="space-y-1.5 text-xs"></div>
+  </div>
+
+  <!-- 複製預覽區 -->
+  <div id="previewBox" class="hidden bg-[#1e1e1e] border border-[#3a3a3a] rounded-xl p-3 space-y-1.5">
+    <div class="text-[11px] font-bold text-amber-300">已複製以下內容（可直接貼到 LINE 群組）：</div>
+    <pre id="previewText" class="text-xs text-gray-200 bg-[#121212] p-2.5 rounded-lg whitespace-pre-wrap"></pre>
+  </div>
+
+  <script>
+    // 模擬今日在營名單
+    const inCampPpl = [
+      { id: 'p01', rank: '上尉', name: '王大中' },
+      { id: 'p02', rank: '少尉', name: '劉致瑋' },
+      { id: 'p04', rank: '士官長', name: '賴柏宇' },
+      { id: 'p07', rank: '上士', name: '黃偉銘' },
+      { id: 'p10', rank: '中士', name: '楊文豪' },
+      { id: 'p14', rank: '下士', name: '余忠霖' },
+      { id: 'p17', rank: '上兵', name: '蔡承恩' },
+      { id: 'p20', rank: '二兵', name: '江秉杰' },
+    ];
+
+    // 暫存沒到原因備註（正式版會同步到雲端 dayObj.rollCallNotes）
+    const rollCallNotes = {};
+
+    function getCurrentShiftByPhone() {
+      const h = new Date().getHours();
+      const start = Math.floor(h / 2) * 2;
+      const end = start + 2;
+      const sStr = start === 0 ? '24' : String(start).padStart(2, '0');
+      const eStr = end === 24 ? '24' : String(end).padStart(2, '0');
+      return `${sStr}${eStr}`;
+    }
+
+    function getCurrentTimeLabel() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function renderRollCall() {
+      const shiftKey = getCurrentShiftByPhone();
+      const nowText = getCurrentTimeLabel();
+
+      // 假設目前這個時段的安官與哨長是 p14 和 p17
+      const busyIds = new Set(['p14', 'p17']);
+      document.getElementById('mockShiftLabel').textContent = `時段 ${shiftKey}`;
+      document.getElementById('mockShiftInfo').textContent = `安官：下士 余忠霖 ／ 哨長：上兵 蔡承恩（已自動排除，不會出現在下方點名清單）`;
+
+      const freePpl = inCampPpl.filter(p => !busyIds.has(p.id));
+      rollCallNotes[shiftKey] = rollCallNotes[shiftKey] || {};
+      const shiftNotes = rollCallNotes[shiftKey];
+
+      document.getElementById('dutyRollCallNowBadge').textContent = `${nowText}（時段 ${shiftKey}）`;
+      document.getElementById('dutyRollCallCount').textContent = `應到閒置 ${freePpl.length} 人`;
+
+      document.getElementById('dutyRollCallList').innerHTML = freePpl.map(p => {
+        const note = shiftNotes[p.id] || '';
+        return `<div class="flex items-center gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5">
+          <span class="shrink-0 w-24 font-bold text-emerald-200">${p.rank} ${p.name}</span>
+          <input type="text" value="${note.replace(/"/g, '&quot;')}" placeholder="正常（沒到請填原因，如：醫務所、公差）" oninput="window.setNote('${shiftKey}','${p.id}',this.value)" class="flex-1 min-w-0 bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500" />
+        </div>`;
+      }).join('');
+
+      document.getElementById('dutyCopyRollCallBtn').onclick = async () => {
+        const today = new Date();
+        const dateStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+        const lines = [`【${dateStr} ${nowText} 點名｜${shiftKey}時段閒置（${freePpl.length}人）】`];
+        const absent = freePpl.filter(p => (shiftNotes[p.id] || '').trim());
+        lines.push(`已到：${freePpl.length - absent.length} 人／未到或備註：${absent.length} 人`);
+        if (absent.length) {
+          absent.forEach(p => lines.push(`- ${p.rank} ${p.name}：${shiftNotes[p.id]}`));
+        } else {
+          lines.push('全員到齊無備註');
+        }
+        const text = lines.join('\n');
+        document.getElementById('previewBox').classList.remove('hidden');
+        document.getElementById('previewText').textContent = text;
+        try { await navigator.clipboard.writeText(text); } catch {}
+      };
+    }
+
+    window.setNote = (shiftKey, sid, val) => {
+      rollCallNotes[shiftKey] = rollCallNotes[shiftKey] || {};
+      const v = (val || '').trim();
+      if (!v) delete rollCallNotes[shiftKey][sid];
+      else rollCallNotes[shiftKey][sid] = v;
+    };
+
+    document.getElementById('dutyRefreshRollCallBtn').onclick = renderRollCall;
+    renderRollCall();
+  </script>
+</body>
+</html>
