@@ -54,7 +54,7 @@
     .view-mode .cell-box { cursor: default; }
     .brush-mode .cell-box:active { transform: scale(0.92); }
     .summary-label {
-      position: sticky; left: 0; z-index: 25; background-color: #365933; color: #f34f6;
+      position: sticky; left: 0; z-index: 25; background-color: #365933; color: #f3fef6;
       font-size: 11px; font-weight: 700; text-align: center; padding: 0 6px; height: 23px;
       border-right: 1px solid #2d2d2d; border-bottom: 1px solid #1f331d;
     }
@@ -236,6 +236,19 @@
             <input id="newAdminPwdInput" type="password" placeholder="新管理員密碼" class="bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-xs text-white" />
           </div>
           <button id="savePasswordsBtn" type="button" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition">儲存兩組密碼</button>
+        </div>
+
+        <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-emerald-300">帳號審核與管理員授權</div>
+              <div class="text-[11px] text-gray-400">對方先登入一次後，可在此一鍵核准或升為管理員</div>
+            </div>
+            <button id="refreshAccessListBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-xs font-bold text-gray-200">重新整理</button>
+          </div>
+          <div id="accessRequestList" class="space-y-2 max-h-72 overflow-y-auto sheet-scroll">
+            <div class="text-xs text-gray-500">尚未載入</div>
+          </div>
         </div>
 
         <div id="cloudUploadBanner" class="hidden bg-amber-950/50 border border-amber-500/60 rounded-xl p-3 flex items-center justify-between gap-2">
@@ -458,7 +471,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, doc, getDoc, setDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyBSytbe1mRaavE5_-dEPslM3Ui4Z7KVL4E",
@@ -541,7 +554,7 @@
     }
 
     let state = createDemoState(), hasLocalCache = false, isPointerDown = false, isApplyingRemote = false, pushTimer = null, unsubscribeSnapshot = null;
-    let dragSoldierIdx = null, dragTouchRow = null, dragTouchTargetIdx = null;
+    let dragSoldierIdx = null, dragTouchTargetIdx = null;
     let currentUser = null, accountRole = 'none', sessionRole = 'none';
     let authConfigPasswords = { viewer: 'view1234', admin: 'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
@@ -745,7 +758,7 @@
             createdAt: serverTimestamp()
           });
           document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`;
-          document.getElementById('pendingStatusText').textContent = '已送出訪問申請，請等待站長在 Firestore 核准。';
+          document.getElementById('pendingStatusText').textContent = '已送出訪問申請，請等待站長在網頁或 Firestore 核准。';
           showAuthStep('pending', '已送出申請');
           return;
         }
@@ -768,6 +781,64 @@
         showAuthStep('pending', '審核檢查失敗');
       }
     }
+
+    async function loadAccessRequests() {
+      const box = document.getElementById('accessRequestList');
+      if (!box || !db || !isAdminSession()) return;
+      box.innerHTML = '<div class="text-xs text-gray-400">載入中...</div>';
+      try {
+        const snap = await getDocs(collection(db, 'access_requests'));
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        if (!rows.length) {
+          box.innerHTML = '<div class="text-xs text-gray-500">目前沒有任何申請紀錄</div>';
+          return;
+        }
+        rows.sort((a, b) => (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1));
+        box.innerHTML = rows.map((r) => {
+          const isSelf = currentUser && r.id === currentUser.uid;
+          const statusLabel = r.status === 'approved' ? '已核准' : '待審核';
+          const roleLabel = r.role === 'admin' ? '管理員' : '檢視者';
+          return `
+            <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate">${escapeHtml(r.name || r.email || r.id)}</div>
+                  <div class="text-[10px] text-gray-400 truncate">${escapeHtml(r.email || '')} · UID: ${escapeHtml(r.id.slice(0, 10))}…</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${r.status === 'approved' ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60' : 'bg-amber-950 text-amber-300 border border-amber-700/60'}">${statusLabel} / ${roleLabel}</span>
+              </div>
+              <div class="flex items-center gap-1.5 justify-end">
+                <button type="button" ${isSelf ? 'disabled' : ''} onclick="window.setUserAccess('${r.id}', 'approved', 'viewer')" class="px-2 py-1 rounded bg-sky-800/70 hover:bg-sky-700 disabled:opacity-40 text-[11px] font-bold text-white">核准檢視</button>
+                <button type="button" ${isSelf ? 'disabled' : ''} onclick="window.setUserAccess('${r.id}', 'approved', 'admin')" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-[11px] font-bold text-white">升管理員</button>
+                <button type="button" ${isSelf ? 'disabled' : ''} onclick="window.setUserAccess('${r.id}', 'pending', 'viewer')" class="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 disabled:opacity-40 text-[11px] font-bold text-rose-100">停用/待審</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+        box.innerHTML = '<div class="text-xs text-rose-400">讀取失敗，請確認 Firestore Rules</div>';
+      }
+    }
+
+    window.setUserAccess = async (uid, status, role) => {
+      if (!isAdminSession() || !db) return;
+      if (currentUser && uid === currentUser.uid) return showToast('不可修改自己的帳號權限', true);
+      try {
+        await setDoc(doc(db, 'access_requests', uid), {
+          status,
+          role,
+          reviewedBy: currentUser.uid,
+          reviewedAt: serverTimestamp()
+        }, { merge: true });
+        showToast(`已更新權限（${status} / ${role}）`);
+        loadAccessRequests();
+      } catch (err) {
+        console.error(err);
+        showToast('更新權限失敗', true);
+      }
+    };
 
     function getMonthMeta(ym) {
       const [y, m] = ym.split('-').map(Number);
@@ -1041,7 +1112,7 @@
           const fromIdx = Number(handle.dataset.dragIdx);
           const row = tbody.querySelector(`.roster-row[data-idx="${fromIdx}"]`);
           if (!row) return;
-          dragSoldierIdx = fromIdx; dragTouchRow = row; dragTouchTargetIdx = fromIdx;
+          dragSoldierIdx = fromIdx; dragTouchTargetIdx = fromIdx;
           row.classList.add('roster-row-dragging');
         }, { passive: true });
         handle.addEventListener('touchmove', (e) => {
@@ -1056,7 +1127,7 @@
         const finishTouchDrag = () => {
           const fromIdx = dragSoldierIdx, toIdx = dragTouchTargetIdx;
           tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
-          dragSoldierIdx = null; dragTouchRow = null; dragTouchTargetIdx = null;
+          dragSoldierIdx = null; dragTouchTargetIdx = null;
           if (fromIdx !== null && toIdx !== null && fromIdx !== toIdx) reorderSoldier(fromIdx, toIdx);
         };
         handle.addEventListener('touchend', finishTouchDrag);
@@ -1186,7 +1257,6 @@
       openModal('codeModal');
     };
 
-    // Auth & Gate events
     document.getElementById('googleLoginBtn').onclick = async () => {
       try {
         const provider = new GoogleAuthProvider();
@@ -1251,6 +1321,8 @@
       }
     };
 
+    document.getElementById('refreshAccessListBtn').onclick = loadAccessRequests;
+
     window.addEventListener('pointerup', () => { isPointerDown = false; });
     document.getElementById('syncStatusBtn').onclick = () => pullFromCloudOnce(true);
     document.getElementById('pushCloudBtn').onclick = () => pushToCloud(true);
@@ -1266,6 +1338,7 @@
         state.activeTab = target; saveLocalState(); renderTabs();
         if (state.activeTab === 'roster') renderRosterTab();
         if (state.activeTab === 'codes') renderCodesTab();
+        if (state.activeTab === 'export') loadAccessRequests();
       };
     });
     document.getElementById('monthPicker').onchange = (e) => { if (!e.target.value) return; state.currentMonth = e.target.value; scheduleCloudPush(); renderAll(); };
