@@ -16,7 +16,16 @@
   </script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { background-color: #121212; color: #e5e7eb; font-family: "Noto Sans TC", "Inter", sans-serif; margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    html, body {
+      background-color: #121212;
+      color: #e5e7eb;
+      font-family: "Noto Sans TC", "Inter", sans-serif;
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      min-height: 100dvh;
+      overflow: hidden;
+    }
     .sheet-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .sheet-scroll::-webkit-scrollbar-track { background: #121212; }
     .sheet-scroll::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
@@ -39,9 +48,12 @@
     .toast-item { animation: fadeUp 0.2s ease-out; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media (max-width: 640px) {
+      .sheet-tab { padding-left: 10px; padding-right: 10px; font-size: 11px; }
+    }
   </style>
 </head>
-<body class="flex flex-col h-screen bg-[#121212] text-gray-200">
+<body class="flex flex-col bg-[#121212] text-gray-200" style="height: 100dvh; min-height: 100dvh;">
 
   <!-- 登入 / 審核閘門 / 三身分密碼驗證遮罩 -->
   <div id="authGate" class="fixed inset-0 z-50 bg-[#0e0e0e] flex items-center justify-center p-4">
@@ -98,7 +110,7 @@
       </div>
     </div>
 
-    <!-- 第 2 列：預劃表主控制列（國定假日 / 例假一鍵排休 / + 人員 僅限管理員） -->
+    <!-- 第 2 列：預劃表主控制列 -->
     <div id="scheduleToolbar" class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
       <div class="flex items-center gap-1.5 shrink-0">
         <div class="flex items-center bg-[#121212] border border-[#3a3a3a] rounded-lg px-1 py-0.5">
@@ -125,7 +137,7 @@
     </div>
   </header>
 
-  <main class="flex-1 overflow-hidden relative bg-[#121212]">
+  <main class="flex-1 min-h-0 overflow-hidden relative bg-[#121212]">
     <!-- 分頁 1：休預排假表 -->
     <section id="tab-schedule" class="h-full w-full flex flex-col">
       <div id="gridScrollContainer" class="sheet-scroll flex-1 overflow-auto relative view-mode">
@@ -219,7 +231,7 @@
         </div>
         <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-4 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <div><div class="text-xs font-bold text-emerald-300">帳號審核與身分授權</div><div class="text-[11px] text-gray-400">僅管理員可核准或變更帳號身分</div></div>
+            <div><div class="text-xs font-bold text-emerald-300">帳號審核、授權與刪除</div><div class="text-[11px] text-gray-400">管理員可授權檢視/值星/管理員、停用或刪除審核紀錄</div></div>
             <button id="refreshAccessListBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-xs font-bold text-gray-200">重新整理</button>
           </div>
           <div id="accessRequestList" class="space-y-2 max-h-72 overflow-y-auto sheet-scroll"><div class="text-xs text-gray-500">尚未載入</div></div>
@@ -240,7 +252,7 @@
     </section>
   </main>
 
-  <nav class="bg-[#1a1a1a] border-t border-[#2d2d2d] flex items-center shrink-0 z-40 h-11 overflow-x-auto no-scrollbar">
+  <nav class="bg-[#1a1a1a] border-t border-[#2d2d2d] flex items-center shrink-0 z-40 min-h-[48px] overflow-x-auto no-scrollbar" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
     <div class="flex items-center h-full px-1 border-r border-[#2d2d2d]"><div class="w-8 h-8 flex items-center justify-center text-emerald-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg></div></div>
     <button data-tab="schedule" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">排假表</button>
     <button data-tab="duty" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">勤務課表</button>
@@ -249,7 +261,7 @@
     <button data-tab="export" type="button" class="sheet-tab admin-only h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">匯出/備份</button>
   </nav>
 
-  <!-- 新增自訂文字表格 Modal（像哨表一樣、全部可改文字） -->
+  <!-- 新增自訂文字表格 Modal -->
   <div id="dutyTextTableModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
     <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
       <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
@@ -277,7 +289,7 @@
     </div>
   </div>
 
-  <!-- 新增車長/駕駛區塊 Modal（支援自訂車號/列標籤） -->
+  <!-- 新增車長/駕駛區塊 Modal -->
   <div id="dutyCarsModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
     <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
       <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
@@ -290,7 +302,7 @@
           <input id="dutyCarsTitleInput" type="text" placeholder="例如：任務車輛派車、救護車" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-gray-300 mb-1">車號／列標籤（以逗號分隔，可填車號或早,中,晚）</label>
+          <label class="block text-xs font-bold text-gray-300 mb-1">車號／列標籤（以逗號分隔）</label>
           <input id="dutyCarsPeriodsInput" type="text" value="車號 301,車號 302,車號 305" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
         </div>
       </div>
@@ -364,7 +376,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, doc, getDoc, setDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyBSytbe1mRaavE5_-dEPslM3Ui4Z7KVL4E",
@@ -505,6 +517,15 @@
     function adminGuard(msg = '僅管理員可執行此操作') {
       if (!isAdmin()) { showToast(msg, true); return false; }
       return true;
+    }
+
+    function applyResponsiveTableScale() {
+      const wrap = document.getElementById('gridScrollContainer');
+      const table = document.getElementById('scheduleTable');
+      if (!wrap || !table) return;
+      const ratio = wrap.clientWidth / 760;
+      const zoomVal = Math.max(0.78, Math.min(1, Number(ratio.toFixed(2))));
+      table.style.zoom = String(zoomVal);
     }
 
     function setSyncStatus(status, label) {
@@ -660,7 +681,7 @@
         if (!rows.length) { box.innerHTML = '<div class="text-xs text-gray-500">目前沒有申請紀錄</div>'; return; }
         box.innerHTML = rows.map(r => {
           const isSelf = currentUser && r.id === currentUser.uid;
-          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(r.name || r.email || r.id)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(r.email || '')}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300">${r.status} / ${r.role}</span></div><div class="flex items-center gap-1.5 justify-end"><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','viewer')" class="px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">檢視</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','duty')" class="px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">值星</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','admin')" class="px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">管理員</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','pending','viewer')" class="px-2 py-1 rounded bg-rose-900 text-[11px] font-bold text-rose-100 disabled:opacity-30">停用</button></div></div>`;
+          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(r.name || r.email || r.id)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(r.email || '')}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300">${r.status} / ${r.role}</span></div><div class="flex flex-wrap items-center gap-1.5 justify-end"><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','viewer')" class="px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">授權檢視</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','duty')" class="px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">授權值星</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','approved','admin')" class="px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">授權管理員</button><button type="button" ${isSelf?'disabled':''} onclick="window.setUserAccess('${r.id}','pending','viewer')" class="px-2 py-1 rounded bg-amber-800 text-[11px] font-bold text-amber-100 disabled:opacity-30">停用</button><button type="button" ${isSelf?'disabled':''} onclick="window.deleteAccessRequest('${r.id}')" class="px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-[11px] font-bold text-rose-100 disabled:opacity-30">刪除</button></div></div>`;
         }).join('');
       } catch { box.innerHTML = '<div class="text-xs text-rose-400">讀取失敗（請確認 Firestore 規則僅允許管理員讀取）</div>'; }
     }
@@ -670,8 +691,18 @@
       if (!db || (currentUser && uid === currentUser.uid)) return;
       try {
         await setDoc(doc(db, 'access_requests', uid), { status, role, reviewedBy: currentUser.uid, reviewedAt: serverTimestamp() }, { merge: true });
-        showToast('已更新權限'); loadAccessRequests();
+        showToast('已更新授權'); loadAccessRequests();
       } catch { showToast('權限更新失敗，請檢查 Firestore 規則', true); }
+    };
+
+    window.deleteAccessRequest = async (uid) => {
+      if (!adminGuard('僅管理員可刪除審核紀錄')) return;
+      if (!db || (currentUser && uid === currentUser.uid)) return;
+      if (!confirm('確定要刪除此筆審核與授權紀錄？對方下次登入需重新申請。')) return;
+      try {
+        await deleteDoc(doc(db, 'access_requests', uid));
+        showToast('已刪除審核紀錄'); loadAccessRequests();
+      } catch { showToast('刪除失敗，請檢查 Firestore 規則', true); }
     };
 
     function getMonthMeta(ym) {
@@ -806,6 +837,7 @@
       }
       const makeFoot = (label, arr) => `<tr><td class="summary-label">${label}</td>` + meta.days.map(d => `<td class="summary-cell">${arr[d.day]}</td>`).join('') + '</tr>';
       tfoot.innerHTML = makeFoot('在營人數', dailyInCamp) + makeFoot('休假人數', dailyLeave) + makeFoot('受訓人數', dailyTrain);
+      applyResponsiveTableScale();
     }
 
     function renderDutyTab(meta) {
@@ -995,6 +1027,7 @@
     };
     document.getElementById('refreshAccessListBtn').onclick = loadAccessRequests;
     window.addEventListener('pointerup', () => { isPointerDown = false; });
+    window.addEventListener('resize', applyResponsiveTableScale);
     document.getElementById('syncStatusBtn').onclick = () => pullFromCloudOnce(true);
     document.getElementById('pushCloudBtn').onclick = () => pushToCloud('schedule', true);
     document.getElementById('pullCloudBtn').onclick = () => pullFromCloudOnce(true);
@@ -1005,7 +1038,7 @@
     document.getElementById('btnAdminMode').onclick = () => { if (!adminGuard('僅管理員可使用管理員模式')) return; state.mode = 'admin'; saveLocalState(); renderAll(); };
     document.getElementById('btnSingleToggle').onclick = () => { if (!adminGuard()) return; state.singleMode = !state.singleMode; renderModeUI(); renderBrushPalette(); };
 
-    document.querySelectorAll('.sheet-tab').forEach(btn => { btn.onclick = () => { const t = btn.dataset.tab; if (['roster','codes','export'].includes(t) && !isAdmin()) return showToast('僅管理員可開啟此分頁', true); state.activeTab = t; saveLocalState(); renderTabs(); if (t==='duty') renderDutyTab(getMonthMeta(state.currentMonth)); if (t==='roster') renderRosterTab(); if (t==='codes') renderCodesTab(); if (t==='export') loadAccessRequests(); }; });
+    document.querySelectorAll('.sheet-tab').forEach(btn => { btn.onclick = () => { const t = btn.dataset.tab; if (['roster','codes','export'].includes(t) && !isAdmin()) return showToast('僅管理員可開啟此分頁', true); state.activeTab = t; saveLocalState(); renderTabs(); if (t==='schedule') applyResponsiveTableScale(); if (t==='duty') renderDutyTab(getMonthMeta(state.currentMonth)); if (t==='roster') renderRosterTab(); if (t==='codes') renderCodesTab(); if (t==='export') loadAccessRequests(); }; });
     document.getElementById('monthPicker').onchange = (e) => { if (!e.target.value) return; state.currentMonth = e.target.value; if (isAdmin()) scheduleCloudPush('schedule'); renderAll(); };
     const shiftMonth = (d) => { const [y, m] = state.currentMonth.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); state.currentMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; if (isAdmin()) scheduleCloudPush('schedule'); renderAll(); };
     document.getElementById('prevMonthBtn').onclick = () => shiftMonth(-1); document.getElementById('nextMonthBtn').onclick = () => shiftMonth(1);
