@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>duty 點名系統測試版（test_rollcall.html）</title>
+  <title>duty 階梯點名測試版（test_rollcall.html）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background-color: #121212; color: #e5e7eb; font-family: "Noto Sans TC", sans-serif; }
   </style>
 </head>
-<body class="p-3 max-w-2xl mx-auto space-y-3.5 pb-10">
+<body class="p-3 max-w-2xl mx-auto space-y-3.5 pb-12">
 
-  <!-- 標題與時間控制 -->
+  <!-- 頂部：時間與點名基準 -->
   <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h1 class="text-sm font-bold text-white">📋 duty 閒置人員點名測試版</h1>
-        <p class="text-[11px] text-gray-400">40 報到 45 交接緩衝、早/中/晚執勤中開關、下拉選單排班、紅綠燈狀態與備註</p>
+        <h1 class="text-sm font-bold text-white">📋 duty 階梯式點名測試版</h1>
+        <p class="text-[11px] text-gray-400">早 / 中 / 晚階梯排班＋執勤中開關即時移出閒置區＋40 報到 45 交接緩衝</p>
       </div>
       <span id="phaseBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border"></span>
     </div>
@@ -26,41 +26,41 @@
         <input id="useSimTimeCb" type="checkbox" class="rounded" />
         <span>模擬時間</span>
       </label>
-      <input id="simTimeInput" type="time" value="01:45" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-2 py-0.5 text-white font-mono" />
-      <button id="presetHandoverBtn" type="button" class="px-2 py-0.5 rounded bg-amber-900/60 text-amber-200 border border-amber-600/40 text-[11px]">測 01:45 交接前</button>
-      <button id="presetAfterBtn" type="button" class="px-2 py-0.5 rounded bg-sky-900/60 text-sky-200 border border-sky-600/40 text-[11px]">測 02:02 剛換班</button>
+      <input id="simTimeInput" type="time" value="13:10" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-2 py-0.5 text-white font-mono" />
+      <button id="presetNoonBtn" type="button" class="px-2 py-0.5 rounded bg-amber-900/60 text-amber-200 border border-amber-600/40 text-[11px]">切 13:10 中午</button>
+      <button id="presetHandoverBtn" type="button" class="px-2 py-0.5 rounded bg-purple-900/60 text-purple-200 border border-purple-600/40 text-[11px]">測 01:45 交接</button>
       <button id="dutyRefreshRollCallBtn" type="button" class="ml-auto px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white text-[11px] font-bold">抓現在時間</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <span class="text-gray-400">點名套用時段：</span>
+      <button type="button" data-mode="auto" class="mode-btn px-2 py-0.5 rounded border font-bold">跟隨時間</button>
+      <button type="button" data-mode="am" class="mode-btn px-2 py-0.5 rounded border font-bold">只看早</button>
+      <button type="button" data-mode="pm" class="mode-btn px-2 py-0.5 rounded border font-bold">只看中</button>
+      <button type="button" data-mode="night" class="mode-btn px-2 py-0.5 rounded border font-bold">只看晚</button>
+      <button type="button" data-mode="all" class="mode-btn px-2 py-0.5 rounded border font-bold">三階全扣</button>
     </div>
   </div>
 
-  <!-- 哨表（含 40 報到 45 交接緩衝說明） -->
+  <!-- 哨表（40 報到 45 交接緩衝） -->
   <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
     <div class="flex items-center justify-between">
       <h2 class="text-xs font-bold text-sky-300">哨表（安官 / 哨長）</h2>
       <span id="shiftBufferHint" class="text-[11px] text-amber-300"></span>
     </div>
-    <div id="shiftRows" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
+    <div id="shiftRows" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs"></div>
   </div>
 
-  <!-- 區塊 1：車長 / 駕駛（下拉式選單 + 早/中/晚執勤中開關） -->
-  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2d2d] pb-1.5">
-      <h2 class="text-xs font-bold text-amber-300">車長 / 駕駛</h2>
-      <div class="flex items-center gap-1 text-[11px]" id="carsPeriodToggles"></div>
+  <!-- 階梯區塊：早 -> 中 -> 晚 -->
+  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2.5">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-bold text-amber-300">勤務階梯（車長/駕駛 + 會客室，按「執勤中」立刻移出閒置）</h2>
+      <span class="text-[11px] text-gray-400">階梯縮排顯示</span>
     </div>
-    <div id="carsRows" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"></div>
+    <div id="ladderContainer" class="space-y-2 text-xs"></div>
   </div>
 
-  <!-- 區塊 2：會客室表格（下拉式選單 + 早/中/晚執勤中開關） -->
-  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2d2d] pb-1.5">
-      <h2 class="text-xs font-bold text-indigo-300">會客室表格</h2>
-      <div class="flex items-center gap-1 text-[11px]" id="visitPeriodToggles"></div>
-    </div>
-    <div id="visitRows" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"></div>
-  </div>
-
-  <!-- 點名主區塊：閒置人員（綠燈/黃燈可切，也可手動切紅燈） -->
+  <!-- 閒置點名區 -->
   <div id="dutyRollCallCard" class="bg-[#1e1e1e] border border-emerald-700/50 rounded-xl p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2 flex-wrap">
@@ -73,10 +73,10 @@
     <div id="dutyRollCallList" class="space-y-1.5 text-xs"></div>
   </div>
 
-  <!-- 集中區塊：已排除／有勤務人員（固定紅燈 + 備註） -->
+  <!-- 已排除／有勤務集中紅燈區 -->
   <div id="excludedRollCallCard" class="bg-[#1e1e1e] border border-rose-700/50 rounded-xl p-3 space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-xs font-bold text-rose-300">🔴 已排除／有勤務人員集中區</h3>
+      <h3 class="text-xs font-bold text-rose-300">🔴 已排除／有勤務人員集中區（自動紅燈＋備註）</h3>
       <span id="excludedCount" class="text-[11px] text-rose-200"></span>
     </div>
     <div id="excludedRollCallList" class="space-y-1.5 text-xs"></div>
@@ -90,9 +90,9 @@
 
   <script>
     const PERIODS = [
-      { key: 'am', label: '早' },
-      { key: 'pm', label: '中' },
-      { key: 'night', label: '晚' }
+      { key: 'am', label: '早段', indent: 'ml-0', border: 'border-sky-700/50' },
+      { key: 'pm', label: '中段', indent: 'ml-3 sm:ml-6', border: 'border-amber-600/50' },
+      { key: 'night', label: '晚段', indent: 'ml-6 sm:ml-12', border: 'border-indigo-600/50' }
     ];
 
     const roster = [
@@ -108,38 +108,25 @@
       { id: 'p20', rank: '二兵', name: '江秉杰' },
     ];
 
-    // 模擬當天勤務資料（正式版對應 dayObj）
     const dayObj = {
       shifts: {
         '2402': { o: 'p14', l: 'p17' },
         '0204': { o: 'p18', l: 'p19' },
-        '0406': { o: 'p07', l: 'p10' },
+        '1214': { o: 'p07', l: 'p10' },
       },
-      // 下拉式選單資料：每個時段可存多位（陣列）
-      cars: {
-        am: ['p04', ''],
-        pm: ['p04', 'p20'],
-        night: ['', '']
+      ladder: {
+        am:    { active: false, car: 'p04', visit: 'p02' },
+        pm:    { active: true,  car: 'p20', visit: 'p01' }, // 預設中段執勤中，方便一打開就看到效果
+        night: { active: false, car: 'p10', visit: '' }
       },
-      visits: {
-        am: ['p02', ''],
-        pm: ['p01', 'p02'],
-        night: ['p10', '']
-      },
-      // 早/中/晚 執勤中開關
-      busyPeriods: {
-        cars: { am: true, pm: false, night: false },
-        visits: { am: true, pm: false, night: false }
-      },
-      // 手動紅綠燈狀態：{ [bucketKey]: { [sid]: 'green' | 'yellow' | 'red' } }
       manualLights: {},
-      // 備註：{ [bucketKey]: { [sid]: '原因' } }
       rollCallNotes: {}
     };
 
+    let periodMode = 'auto'; // 'auto' | 'am' | 'pm' | 'night' | 'all'
+
     function getActiveDate() {
-      const useSim = document.getElementById('useSimTimeCb').checked;
-      if (!useSim) return new Date();
+      if (!document.getElementById('useSimTimeCb').checked) return new Date();
       const [hh, mm] = (document.getElementById('simTimeInput').value || '00:00').split(':').map(Number);
       const d = new Date();
       d.setHours(hh || 0, mm || 0, 0, 0);
@@ -180,12 +167,12 @@
         phaseClass = 'bg-sky-950 text-sky-200 border-sky-600/50';
       }
 
-      let periodKey = 'night';
-      let periodLabel = '晚';
-      if (h >= 5 && h < 12) { periodKey = 'am'; periodLabel = '早'; }
-      else if (h >= 12 && h < 18) { periodKey = 'pm'; periodLabel = '中'; }
+      let timePeriodKey = 'night';
+      let timePeriodLabel = '晚段';
+      if (h >= 5 && h < 12) { timePeriodKey = 'am'; timePeriodLabel = '早段'; }
+      else if (h >= 12 && h < 18) { timePeriodKey = 'pm'; timePeriodLabel = '中段'; }
 
-      return { currentShift, activeShifts, phaseText, phaseClass, periodKey, periodLabel };
+      return { currentShift, activeShifts, phaseText, phaseClass, timePeriodKey, timePeriodLabel };
     }
 
     function nameOf(id) {
@@ -194,77 +181,30 @@
     }
 
     function personSelectHtml(selectedId, onChangeExpr) {
-      const opts = [`<option value="">-- 選擇人員 --</option>`]
+      const opts = [`<option value="">-- 未排 --</option>`]
         .concat(roster.map(r => `<option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>${r.rank} ${r.name}</option>`));
-      return `<select onchange="${onChangeExpr}" class="w-full bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500">${opts.join('')}</select>`;
+      return `<select onchange="${onChangeExpr}" class="bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500">${opts.join('')}</select>`;
     }
 
-    function renderPeriodToggles(containerId, blockId) {
-      const wrap = document.getElementById(containerId);
-      const bp = dayObj.busyPeriods[blockId] || {};
-      wrap.innerHTML = PERIODS.map(p => {
-        const active = !!bp[p.key];
-        return `<button type="button" onclick="window.toggleBusyPeriod('${blockId}','${p.key}')" class="px-2 py-0.5 rounded border font-bold ${active ? 'bg-rose-600 text-white border-rose-400' : 'bg-[#121212] text-gray-400 border-[#3a3a3a]'}">${p.label}：${active ? '執勤中' : '關閉'}</button>`;
-      }).join('');
-    }
-
-    window.toggleBusyPeriod = (blockId, periodKey) => {
-      dayObj.busyPeriods[blockId] = dayObj.busyPeriods[blockId] || {};
-      dayObj.busyPeriods[blockId][periodKey] = !dayObj.busyPeriods[blockId][periodKey];
+    window.toggleLadderActive = (periodKey) => {
+      dayObj.ladder[periodKey].active = !dayObj.ladder[periodKey].active;
+      // 切開關時若在「跟隨時間」模式且跟目前時段不同，自動切到該時段方便立刻看到效果
+      const nowPeriod = analyzeShiftContext(getActiveDate()).timePeriodKey;
+      if (periodMode === 'auto' && dayObj.ladder[periodKey].active && periodKey !== nowPeriod) {
+        periodMode = periodKey;
+      }
       renderAll();
     };
 
-    function renderBlockSelects(containerId, sourceObj, blockId) {
-      const wrap = document.getElementById(containerId);
-      wrap.innerHTML = PERIODS.map(p => {
-        const list = sourceObj[p.key] || ['', ''];
-        return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold text-gray-300">${p.label}段</span>
-            <button type="button" onclick="window.addSelectSlot('${blockId}','${p.key}')" class="text-[10px] px-1.5 py-0.5 rounded bg-[#2a2a2a] text-emerald-300">+格</button>
-          </div>
-          ${list.map((id, idx) => personSelectHtml(id, `window.setSelectSlot('${blockId}','${p.key}',${idx},this.value)`)).join('')}
-        </div>`;
-      }).join('');
-    }
-
-    window.setSelectSlot = (blockId, periodKey, idx, val) => {
-      const map = blockId === 'cars' ? dayObj.cars : dayObj.visits;
-      map[periodKey] = map[periodKey] || [];
-      map[periodKey][idx] = val;
+    window.setLadderPerson = (periodKey, role, val) => {
+      dayObj.ladder[periodKey][role] = val;
       renderAll();
     };
-
-    window.addSelectSlot = (blockId, periodKey) => {
-      const map = blockId === 'cars' ? dayObj.cars : dayObj.visits;
-      map[periodKey] = map[periodKey] || [];
-      map[periodKey].push('');
-      renderAll();
-    };
-
-    function renderShiftTable(ctx) {
-      const wrap = document.getElementById('shiftRows');
-      wrap.innerHTML = ['2402','0204','0406'].map(sk => {
-        const r = dayObj.shifts[sk] || {};
-        const hit = ctx.activeShifts.has(sk);
-        return `<div class="flex items-center justify-between bg-[#121212] border ${hit ? 'border-amber-500/70' : 'border-[#2d2d2d]'} rounded-lg px-2.5 py-1.5">
-          <span class="font-mono font-bold ${hit ? 'text-amber-300' : 'text-gray-400'}">${sk}${hit ? ' (排除)' : ''}</span>
-          <span class="text-gray-200">安 ${nameOf(r.o)} ／ 哨 ${nameOf(r.l)}</span>
-        </div>`;
-      }).join('');
-    }
-
-    function lightBadge(state) {
-      if (state === 'red') return { dot: '🔴', label: '紅燈', cls: 'bg-rose-950 text-rose-200 border-rose-600/60' };
-      if (state === 'yellow') return { dot: '🟡', label: '黃燈', cls: 'bg-amber-950 text-amber-200 border-amber-500/60' };
-      return { dot: '🟢', label: '綠燈', cls: 'bg-emerald-950 text-emerald-200 border-emerald-600/60' };
-    }
 
     window.cycleLight = (bucketKey, sid) => {
       dayObj.manualLights[bucketKey] = dayObj.manualLights[bucketKey] || {};
       const cur = dayObj.manualLights[bucketKey][sid] || 'green';
-      const next = cur === 'green' ? 'yellow' : cur === 'yellow' ? 'red' : 'green';
-      dayObj.manualLights[bucketKey][sid] = next;
+      dayObj.manualLights[bucketKey][sid] = cur === 'green' ? 'yellow' : cur === 'yellow' ? 'red' : 'green';
       renderAll();
     };
 
@@ -275,23 +215,75 @@
       else dayObj.rollCallNotes[bucketKey][sid] = v;
     };
 
+    function renderLadder(ctx) {
+      const wrap = document.getElementById('ladderContainer');
+      wrap.innerHTML = PERIODS.map(p => {
+        const row = dayObj.ladder[p.key];
+        const isCurrent = (periodMode === 'auto' && ctx.timePeriodKey === p.key) || periodMode === p.key || periodMode === 'all';
+        return `<div class="${p.indent} bg-[#121212] border ${row.active ? 'border-rose-600/80' : p.border} rounded-xl p-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white">${p.label}</span>
+              ${isCurrent ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/50">套用中</span>' : ''}
+            </div>
+            <button type="button" onclick="window.toggleLadderActive('${p.key}')" class="px-2.5 py-0.5 rounded border text-[11px] font-bold ${row.active ? 'bg-rose-600 text-white border-rose-400' : 'bg-[#1e1e1e] text-gray-300 border-[#3a3a3a]'}">
+              ${row.active ? '🔴 執勤中（已排除）' : '執勤中開關：關'}
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex items-center gap-1.5 text-[11px] text-gray-300">
+              <span class="shrink-0 w-14">車長/駕駛</span>
+              ${personSelectHtml(row.car, `window.setLadderPerson('${p.key}','car',this.value)`)}
+            </label>
+            <label class="flex items-center gap-1.5 text-[11px] text-gray-300">
+              <span class="shrink-0 w-14">會客室</span>
+              ${personSelectHtml(row.visit, `window.setLadderPerson('${p.key}','visit',this.value)`)}
+            </label>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderShiftTable(ctx) {
+      const wrap = document.getElementById('shiftRows');
+      wrap.innerHTML = ['2402','0204','1214'].map(sk => {
+        const r = dayObj.shifts[sk] || {};
+        const hit = ctx.activeShifts.has(sk);
+        return `<div class="bg-[#121212] border ${hit ? 'border-amber-500/70' : 'border-[#2d2d2d]'} rounded-lg px-2.5 py-1.5">
+          <div class="font-mono font-bold ${hit ? 'text-amber-300' : 'text-gray-400'}">${sk}${hit ? ' (緩衝排除)' : ''}</div>
+          <div class="text-[11px] text-gray-200">安 ${nameOf(r.o)} ／ 哨 ${nameOf(r.l)}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function lightBadge(state) {
+      if (state === 'red') return { dot: '🔴', label: '紅燈', cls: 'bg-rose-950 text-rose-200 border-rose-600/60' };
+      if (state === 'yellow') return { dot: '🟡', label: '黃燈', cls: 'bg-amber-950 text-amber-200 border-amber-500/60' };
+      return { dot: '🟢', label: '綠燈', cls: 'bg-emerald-950 text-emerald-200 border-emerald-600/60' };
+    }
+
     function renderAll() {
       const now = getActiveDate();
       const ctx = analyzeShiftContext(now);
       const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
 
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === periodMode;
+        btn.className = `mode-btn px-2 py-0.5 rounded border font-bold text-[11px] ${active ? 'bg-emerald-700 text-white border-emerald-400' : 'bg-[#121212] text-gray-400 border-[#3a3a3a]'}`;
+      });
+
       const phaseBadge = document.getElementById('phaseBadge');
       phaseBadge.textContent = ctx.phaseText;
       phaseBadge.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${ctx.phaseClass}`;
-      document.getElementById('shiftBufferHint').textContent = `目前對應：${ctx.periodLabel}段`;
+      document.getElementById('shiftBufferHint').textContent = `手機時間：${ctx.timePeriodLabel}`;
 
-      renderPeriodToggles('carsPeriodToggles', 'cars');
-      renderPeriodToggles('visitPeriodToggles', 'visits');
-      renderBlockSelects('carsRows', dayObj.cars, 'cars');
-      renderBlockSelects('visitRows', dayObj.visits, 'visits');
       renderShiftTable(ctx);
+      renderLadder(ctx);
 
-      // 1. 自動排除原因
+      const effectivePeriods = periodMode === 'all'
+        ? ['am', 'pm', 'night']
+        : [periodMode === 'auto' ? ctx.timePeriodKey : periodMode];
+
       const autoExcluded = new Map();
       const addReason = (id, reason) => {
         if (!id) return;
@@ -307,20 +299,22 @@
           addReason(r.l, `哨表 ${sk} 哨長`);
         }
       });
-      if ((dayObj.busyPeriods.cars || {})[ctx.periodKey]) {
-        (dayObj.cars[ctx.periodKey] || []).forEach(id => addReason(id, `車長/駕駛(${ctx.periodLabel}執勤中)`));
-      }
-      if ((dayObj.busyPeriods.visits || {})[ctx.periodKey]) {
-        (dayObj.visits[ctx.periodKey] || []).forEach(id => addReason(id, `會客室(${ctx.periodLabel}執勤中)`));
-      }
 
-      const bucketKey = `${ctx.currentShift}_${ctx.periodKey}`;
+      effectivePeriods.forEach(pk => {
+        const row = dayObj.ladder[pk];
+        const label = PERIODS.find(x => x.key === pk)?.label || pk;
+        if (row && row.active) {
+          addReason(row.car, `${label}車長/駕駛執勤中`);
+          addReason(row.visit, `${label}會客室執勤中`);
+        }
+      });
+
+      const bucketKey = `${ctx.currentShift}_${effectivePeriods.join('+')}`;
       dayObj.manualLights[bucketKey] = dayObj.manualLights[bucketKey] || {};
       dayObj.rollCallNotes[bucketKey] = dayObj.rollCallNotes[bucketKey] || {};
       const lights = dayObj.manualLights[bucketKey];
       const notes = dayObj.rollCallNotes[bucketKey];
 
-      // 2. 分成「閒置點名區（含手動切紅燈者）」與「已排除集中區」
       const excludedPpl = [];
       const idlePpl = [];
       roster.forEach(p => {
@@ -336,7 +330,7 @@
       const yellowPpl = idlePpl.filter(p => p.light === 'yellow');
       const greenPpl = idlePpl.filter(p => p.light === 'green');
 
-      document.getElementById('dutyRollCallNowBadge').textContent = `${timeStr}（${ctx.currentShift} / ${ctx.periodLabel}）`;
+      document.getElementById('dutyRollCallNowBadge').textContent = `${timeStr}（${ctx.currentShift} / ${effectivePeriods.join('+')}）`;
       document.getElementById('dutyRollCallCount').textContent = `綠 ${greenPpl.length}／黃 ${yellowPpl.length}／手動紅 ${manualRedPpl.length}`;
 
       document.getElementById('dutyRollCallList').innerHTML = idlePpl.map(p => {
@@ -354,7 +348,7 @@
         ? excludedPpl.map(p => {
             const val = notes[p.id] || '';
             return `<div class="flex flex-col sm:flex-row sm:items-center gap-1.5 bg-rose-950/25 border border-rose-800/50 rounded-lg px-2.5 py-1.5">
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
                 <span class="px-2 py-0.5 rounded border text-[11px] font-bold bg-rose-950 text-rose-200 border-rose-600/60">🔴 紅燈</span>
                 <span class="font-bold text-rose-100">${p.rank} ${p.name}</span>
                 <span class="text-[11px] text-rose-300">(${p.reasons.join('、')})</span>
@@ -362,19 +356,15 @@
               <input type="text" value="${val.replace(/"/g, '&quot;')}" placeholder="補充備註" oninput="window.setRollNote('${bucketKey}','${p.id}',this.value)" class="flex-1 min-w-0 bg-[#1a1a1a] border border-rose-900/60 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-rose-500" />
             </div>`;
           }).join('')
-        : '<div class="text-gray-400">目前無自動排除人員。</div>';
+        : '<div class="text-gray-400">目前無排除人員。</div>';
 
       document.getElementById('dutyCopyRollCallBtn').onclick = async () => {
         const lines = [
-          `【${timeStr} 點名｜${ctx.phaseText}】`,
+          `【${timeStr} 點名｜${ctx.phaseText}｜套用 ${effectivePeriods.join('+')}】`,
           `🟢綠燈 ${greenPpl.length}｜🟡黃燈 ${yellowPpl.length}｜🔴手動紅 ${manualRedPpl.length}｜🔴已排除 ${excludedPpl.length}`
         ];
-        const redNotes = manualRedPpl.filter(p => (notes[p.id] || '').trim());
-        const yellowNotes = yellowPpl.filter(p => (notes[p.id] || '').trim());
-        const exNotes = excludedPpl.filter(p => (notes[p.id] || '').trim());
-
         if (manualRedPpl.length) {
-          lines.push('— 手動紅燈（有勤務/未到）—');
+          lines.push('— 手動紅燈 —');
           manualRedPpl.forEach(p => lines.push(`🔴 ${p.rank} ${p.name}${notes[p.id] ? `：${notes[p.id]}` : ''}`));
         }
         if (yellowPpl.length) {
@@ -385,9 +375,6 @@
           lines.push('— 已排除集中區 —');
           excludedPpl.forEach(p => lines.push(`🔴 ${p.rank} ${p.name}（${p.reasons.join('、')}）${notes[p.id] ? `：${notes[p.id]}` : ''}`));
         }
-        if (!redNotes.length && !yellowNotes.length && !exNotes.length && !manualRedPpl.length && !excludedPpl.length) {
-          lines.push('全員綠燈無備註');
-        }
         const text = lines.join('\n');
         document.getElementById('previewBox').classList.remove('hidden');
         document.getElementById('previewText').textContent = text;
@@ -395,20 +382,26 @@
       };
     }
 
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.onclick = () => { periodMode = btn.dataset.mode; renderAll(); };
+    });
     document.getElementById('useSimTimeCb').onchange = renderAll;
     document.getElementById('simTimeInput').oninput = renderAll;
     document.getElementById('dutyRefreshRollCallBtn').onclick = () => {
       document.getElementById('useSimTimeCb').checked = false;
+      periodMode = 'auto';
+      renderAll();
+    };
+    document.getElementById('presetNoonBtn').onclick = () => {
+      document.getElementById('useSimTimeCb').checked = true;
+      document.getElementById('simTimeInput').value = '13:10';
+      periodMode = 'auto';
       renderAll();
     };
     document.getElementById('presetHandoverBtn').onclick = () => {
       document.getElementById('useSimTimeCb').checked = true;
       document.getElementById('simTimeInput').value = '01:45';
-      renderAll();
-    };
-    document.getElementById('presetAfterBtn').onclick = () => {
-      document.getElementById('useSimTimeCb').checked = true;
-      document.getElementById('simTimeInput').value = '02:02';
+      periodMode = 'auto';
       renderAll();
     };
 
