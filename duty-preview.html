@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>五大一中休假預劃表</title>
+  <title>特戰第五大隊第一中隊專屬系統</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -47,7 +47,7 @@
   <div id="authGate" class="fixed inset-0 z-50 bg-[#0e0e0e] flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-[#1e1e1e] border border-[#333] rounded-2xl p-5 space-y-4 shadow-2xl">
       <div>
-        <h2 class="text-base font-bold text-white">五大一中休假預劃表</h2>
+        <h2 class="text-base font-bold text-white">特戰第五大隊第一中隊專屬系統</h2>
         <p id="authSubtitle" class="text-xs text-gray-400 mt-1">請先使用 Google 帳號登入並經站長同意</p>
       </div>
       <div id="authStepLogin" class="space-y-2.5">
@@ -82,7 +82,7 @@
   <header class="bg-[#1e1e1e] border-b border-[#2d2d2d] px-2.5 py-1.5 flex flex-col gap-1.5 shrink-0 z-40">
     <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
       <div class="flex items-center gap-1.5 shrink-0">
-        <h1 class="text-sm font-bold text-white tracking-wide">五大一中休假預劃表</h1>
+        <h1 class="text-sm font-bold text-white tracking-wide">特戰第五大隊第一中隊專屬系統</h1>
         <button id="syncStatusBtn" type="button" title="點擊手動重新同步" class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-[#121212] border-[#3a3a3a] text-gray-300">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="syncText">同步中</span>
@@ -934,8 +934,8 @@
     document.getElementById('codeForm').onsubmit = (e) => { e.preventDefault(); if (!adminGuard()) return; const id = document.getElementById('editCodeKey').value; const payload = { label: document.getElementById('cLabel').value.trim(), category: document.getElementById('cCategory').value, bg: document.getElementById('cBg').value, text: document.getElementById('cText').value, isComfort: document.getElementById('cIsComfort').checked }; if (id) { const i = state.codes.findIndex(x => x.id === id); if (i >= 0) state.codes[i] = { ...state.codes[i], ...payload }; } else state.codes.push({ id: 'c_' + Date.now(), ...payload }); scheduleCloudPush('schedule'); renderAll(); closeModal('codeModal'); };
     document.getElementById('deleteCodeBtn').onclick = () => { if (!adminGuard()) return; const id = document.getElementById('editCodeKey').value; state.codes = state.codes.filter(x => x.id !== id); scheduleCloudPush('schedule'); renderAll(); closeModal('codeModal'); };
 
-    document.getElementById('exportCsvBtn').onclick = () => { if (!adminGuard()) return; const meta = getMonthMeta(state.currentMonth), headers = ['階級','姓名','上月積欠','本月積欠假','年應休慰','年已休慰','年未休慰', ...meta.days.map(d => `${d.day}(${d.weekday})`)]; const rows = [headers.join(','), ...state.soldiers.map(s => { const st = calcSoldierStats(s, state.currentMonth); return [s.rank,s.name,st.prevOwed,st.owed,s.annualComfort,st.yrComfortUsed,st.yrComfortRemain, ...meta.days.map(d => getCodeObj(getCell(s.id,d.day))?.label || '')].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','); })]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `五大一中休假預劃表_${meta.rocYear}年${meta.month}月.csv`; a.click(); };
-    document.getElementById('exportJsonBtn').onclick = () => { if (!adminGuard()) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(sanitizePayload(state), null, 2)], { type: 'application/json' })); a.download = `五大一中休假備份_${state.currentMonth}.json`; a.click(); };
+    document.getElementById('exportCsvBtn').onclick = () => { if (!adminGuard()) return; const meta = getMonthMeta(state.currentMonth), headers = ['階級','姓名','上月積欠','本月積欠假','年應休慰','年已休慰','年未休慰', ...meta.days.map(d => `${d.day}(${d.weekday})`)]; const rows = [headers.join(','), ...state.soldiers.map(s => { const st = calcSoldierStats(s, state.currentMonth); return [s.rank,s.name,st.prevOwed,st.owed,s.annualComfort,st.yrComfortUsed,st.yrComfortRemain, ...meta.days.map(d => getCodeObj(getCell(s.id,d.day))?.label || '')].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','); })]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `特戰第五大隊第一中隊專屬系統_${meta.rocYear}年${meta.month}月.csv`; a.click(); };
+    document.getElementById('exportJsonBtn').onclick = () => { if (!adminGuard()) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(sanitizePayload(state), null, 2)], { type: 'application/json' })); a.download = `特戰第五大隊第一中隊備份_${state.currentMonth}.json`; a.click(); };
     document.getElementById('importJsonInput').onchange = (e) => { if (!adminGuard()) return; const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { try { const p = JSON.parse(ev.target.result); if (p && Array.isArray(p.soldiers) && Array.isArray(p.codes)) { state = { ...state, ...p, updatedAt: Date.now() }; renderAll(); pushToCloud('schedule', true); } } catch {} }; r.readAsText(f); e.target.value = ''; };
     document.getElementById('resetDemoBtn').onclick = () => { if (!adminGuard()) return; state = createDemoState(); renderAll(); pushToCloud('schedule', true); };
 
