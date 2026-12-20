@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>五大一中休假預劃表（雲端即時同步）</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --panel: #171c26;
+      --panel-2: #1f2735;
+      --border: #2e394d;
+      --text: #e8eef7;
+      --muted: #9aa7bd;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(15, 19, 26, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .title-wrap { display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .table-wrap { overflow: auto; max-height: calc(100vh - 140px); padding: 12px 16px 28px; }
+    table { border-collapse: collapse; width: 100%; min-width: 960px; font-size: 13px; }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    thead th { position: sticky; top: 0; background: var(--panel); z-index: 5; }
+    td.name-col, th.name-col {
+      position: sticky;
+      left: 0;
+      background: var(--panel-2);
+      z-index: 4;
+      text-align: left;
+      min-width: 110px;
+      font-weight: 600;
+    }
+    thead th.name-col { z-index: 8; }
+    td.cell { cursor: pointer; min-width: 44px; user-select: none; }
+    td.cell:hover { outline: 1px solid var(--accent); }
+    .code-假 { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+    .code-慰 { background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
+    .code-積 { background: rgba(245, 158, 11, 0.25); color: #fcd34d; }
+    .code-勤 { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+    tfoot td { background: var(--panel); font-weight: 700; }
+    .hint { padding: 0 16px 12px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <h1>五大一中休假預劃表</h1>
+      <div class="sync-badge" id="syncBadge">
+        <span class="dot" id="syncDot"></span>
+        <span id="syncText">連線中…</span>
+      </div>
+    </div>
+    <div class="toolbar">
+      <select id="monthSelect"></select>
+      <select id="codeSelect">
+        <option value="">空白</option>
+        <option value="假">假（休假）</option>
+        <option value="慰">慰（慰勞假）</option>
+        <option value="積">積（積欠假）</option>
+        <option value="勤">勤（留守/戰備）</option>
+      </select>
+      <button id="addMemberBtn">+ 新增人員</button>
+      <button id="exportJsonBtn">匯出 JSON</button>
+      <button id="importJsonBtn">匯入 JSON</button>
+      <input type="file" id="importFile" accept=".json" hidden />
+      <button class="primary" id="forceSyncBtn">立即同步</button>
+    </div>
+  </header>
+
+  <div class="hint">
+    點擊格子切換假別（空白 → 假 → 慰 → 積 → 勤 → 空白），或先選上方假別再點格子；變更會自動寫入 Firestore 並同步給所有開啟網頁的人。
+  </div>
+
+  <div class="table-wrap">
+    <table id="scheduleTable">
+      <thead></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      onSnapshot,
+      setDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSytbe1mRaavE5_-dEPslM3Ui4Z7KVL4E",
+      authDomain: "b1c-3adef.firebaseapp.com",
+      projectId: "b1c-3adef",
+      storageBucket: "b1c-3adef.firebasestorage.app",
+      messagingSenderId: "823107475848",
+      appId: "1:823107475848:web:6e7b2422a81ca98eb1823d",
+      measurementId: "G-HNX7ETQRJZ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const docRef = doc(db, "schedules", "5b1c_main");
+    const LOCAL_KEY = "b1c_leave_schedule_cache_v1";
+    const CODES = ["", "假", "慰", "積", "勤"];
+
+    const DEFAULT_STATE = {
+      month: "2027-01",
+      members: ["人員 01", "人員 02", "人員 03", "人員 04", "人員 05"],
+      cells: {}
+    };
+
+    let state = loadLocal() || structuredClone(DEFAULT_STATE);
+    let suppressSnapshot = false;
+
+    const syncDot = document.getElementById("syncDot");
+    const syncText = document.getElementById("syncText");
+    const monthSelect = document.getElementById("monthSelect");
+    const codeSelect = document.getElementById("codeSelect");
+    const thead = document.querySelector("#scheduleTable thead");
+    const tbody = document.querySelector("#scheduleTable tbody");
+    const tfoot = document.querySelector("#scheduleTable tfoot");
+
+    function setSyncStatus(mode, text) {
+      syncDot.className = "dot" + (mode === "ok" ? " ok" : mode === "err" ? " err" : "");
+      syncText.textContent = text;
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+      } catch {}
+    }
+
+    function initMonthOptions() {
+      const months = [
+        "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06",
+        "2027-07", "2027-08", "2027-09", "2027-10", "2027-11", "2027-12"
+      ];
+      monthSelect.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join("");
+      monthSelect.value = months.includes(state.month) ? state.month : "2027-01";
+    }
+
+    function daysInMonth(ym) {
+      const [y, m] = ym.split("-").map(Number);
+      return new Date(y, m, 0).getDate();
+    }
+
+    function render() {
+      const ym = monthSelect.value;
+      const days = daysInMonth(ym);
+      const members = Array.isArray(state.members) && state.members.length ? state.members : DEFAULT_STATE.members;
+      const cells = state.cells || {};
+
+      let headHtml = `<tr><th class="name-col">人員 \\ 日期</th>`;
+      for (let d = 1; d <= days; d++) {
+        const dayStr = String(d).padStart(2, "0");
+        const dow = new Date(`${ym}-${dayStr}T00:00:00`).getDay();
+        const dowLabel = ["日", "一", "二", "三", "四", "五", "六"][dow];
+        headHtml += `<th>${d}<br><span style="color:var(--muted);font-weight:400">${dowLabel}</span></th>`;
+      }
+      headHtml += `<th>假</th><th>慰</th><th>積</th></tr>`;
+      thead.innerHTML = headHtml;
+
+      const dayLeaveCount = Array(days + 1).fill(0);
+      const dayDutyCount = Array(days + 1).fill(0);
+
+      let bodyHtml = "";
+      for (const name of members) {
+        let c假 = 0, c慰 = 0, c積 = 0;
+        bodyHtml += `<tr><td class="name-col">${escapeHtml(name)}</td>`;
+        for (let d = 1; d <= days; d++) {
+          const key = `${ym}|${name}|${d}`;
+          const val = cells[key] || "";
+          if (val === "假") { c假++; dayLeaveCount[d]++; }
+          else if (val === "慰") { c慰++; dayLeaveCount[d]++; }
+          else if (val === "積") { c積++; dayLeaveCount[d]++; }
+          else if (val === "勤") { dayDutyCount[d]++; }
+          bodyHtml += `<td class="cell ${val ? "code-" + val : ""}" data-key="${escapeAttr(key)}">${val}</td>`;
+        }
+        bodyHtml += `<td>${c假}</td><td>${c慰}</td><td>${c積}</td></tr>`;
+      }
+      tbody.innerHTML = bodyHtml;
+
+      let footLeave = `<tr><td class="name-col">當日休假合計</td>`;
+      let footDuty = `<tr><td class="name-col">當日留守/勤</td>`;
+      let footRemain = `<tr><td class="name-col">在營估算</td>`;
+      for (let d = 1; d <= days; d++) {
+        footLeave += `<td>${dayLeaveCount[d]}</td>`;
+        footDuty += `<td>${dayDutyCount[d]}</td>`;
+        footRemain += `<td>${Math.max(0, members.length - dayLeaveCount[d])}</td>`;
+      }
+      footLeave += `<td colspan="3">-</td></tr>`;
+      footDuty += `<td colspan="3">-</td></tr>`;
+      footRemain += `<td colspan="3">-</td></tr>`;
+      tfoot.innerHTML = footLeave + footDuty + footRemain;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/`/g, "&#96;");
+    }
+
+    async function pushCloud() {
+      saveLocal();
+      setSyncStatus("warn", "同步中…");
+      suppressSnapshot = true;
+      try {
+        await setDoc(docRef, {
+          month: state.month,
+          members: state.members,
+          cells: state.cells,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        setSyncStatus("ok", "已同步雲端");
+      } catch (err) {
+        console.error(err);
+        setSyncStatus("err", "同步失敗（檢查規則）");
+      } finally {
+        setTimeout(() => { suppressSnapshot = false; }, 350);
+      }
+    }
+
+    tbody.addEventListener("click", async (e) => {
+      const td = e.target.closest("td.cell");
+      if (!td) return;
+      const key = td.dataset.key;
+      const picked = codeSelect.value;
+      const current = state.cells[key] || "";
+      const next = picked ? (current === picked ? "" : picked) : CODES[(CODES.indexOf(current) + 1) % CODES.length];
+      if (next) state.cells[key] = next;
+      else delete state.cells[key];
+      render();
+      await pushCloud();
+    });
+
+    monthSelect.addEventListener("change", async () => {
+      state.month = monthSelect.value;
+      render();
+      await pushCloud();
+    });
+
+    document.getElementById("addMemberBtn").addEventListener("click", async () => {
+      const name = prompt("輸入新人員名稱：");
+      if (!name || !name.trim()) return;
+      state.members.push(name.trim());
+      render();
+      await pushCloud();
+    });
+
+    document.getElementById("forceSyncBtn").addEventListener("click", pushCloud);
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `schedule-${state.month}.json`;
+      a.click();
+    });
+
+    const importFile = document.getElementById("importFile");
+    document.getElementById("importJsonBtn").addEventListener("click", () => importFile.click());
+    importFile.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (parsed && Array.isArray(parsed.members) && typeof parsed.cells === "object") {
+          state = {
+            month: parsed.month || state.month,
+            members: parsed.members,
+            cells: parsed.cells
+          };
+          initMonthOptions();
+          render();
+          await pushCloud();
+        }
+      } catch {
+        alert("JSON 格式無效");
+      }
+      importFile.value = "";
+    });
+
+    initMonthOptions();
+    render();
+
+    onSnapshot(docRef, (snap) => {
+      if (suppressSnapshot) return;
+      if (snap.exists()) {
+        const data = snap.data();
+        state = {
+          month: data.month || state.month,
+          members: Array.isArray(data.members) && data.members.length ? data.members : state.members,
+          cells: data.cells && typeof data.cells === "object" ? data.cells : {}
+        };
+        saveLocal();
+        initMonthOptions();
+        render();
+        setSyncStatus("ok", "即時連線中");
+      } else {
+        setSyncStatus("warn", "尚未建立雲端文件，改一格即建立");
+      }
+    }, (err) => {
+      console.error(err);
+      setSyncStatus("err", "連線被拒（確認規則）");
+    });
+  </script>
+</body>
+</html>
