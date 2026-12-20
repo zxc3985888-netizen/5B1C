@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>勤務表範本預覽（24h 12班）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background:#121212; color:#e5e7eb; font-family:"Noto Sans TC",sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-5">
+  <div class="max-w-4xl mx-auto space-y-3">
+    <!-- 頂部權限模擬列 -->
+    <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-white">勤務表互動範本（安官 / 哨長 24 小時制 12 班）</h1>
+        <p id="roleHint" class="text-xs text-emerald-300">目前模擬：值星（可編輯勤務表；排假表與系統設定鎖定）</p>
+      </div>
+      <div class="flex items-center gap-1 bg-[#121212] p-1 rounded-lg border border-[#3a3a3a] text-xs font-bold">
+        <button data-role="viewer" class="role-btn px-2.5 py-1 rounded text-gray-400">檢視者</button>
+        <button data-role="duty" class="role-btn px-2.5 py-1 rounded bg-emerald-600 text-white">值星</button>
+        <button data-role="admin" class="role-btn px-2.5 py-1 rounded text-gray-400">管理員</button>
+      </div>
+    </div>
+
+    <!-- 控制列 -->
+    <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+      <div>
+        <label class="block text-gray-400 mb-1">勤務日期</label>
+        <input id="dutyDate" type="date" value="2026-12-20" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-white [color-scheme:dark]" />
+      </div>
+      <div>
+        <label class="block text-gray-400 mb-1">查姓名（看該員當日所有班次）</label>
+        <div class="flex gap-1.5">
+          <input id="searchName" type="text" placeholder="例如：王大中、黃偉銘" class="flex-1 bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-white" />
+          <button id="clearSearch" class="px-2.5 py-1.5 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] font-bold">清除</button>
+        </div>
+      </div>
+      <div class="flex flex-col justify-end">
+        <div class="flex items-center justify-between bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5">
+          <span id="inCampSummary" class="text-emerald-300 font-bold">在營：0 人</span>
+          <label class="flex items-center gap-1 cursor-pointer text-gray-300">
+            <input id="showAllToggle" type="checkbox" class="rounded" /> 顯示全部
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 快捷按鈕與查詢結果 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex gap-2">
+        <button id="copyPrevBtn" class="duty-edit px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold">複製前一日</button>
+        <button id="clearDayBtn" class="duty-edit px-3 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-800 text-rose-100 font-bold">一鍵清空</button>
+      </div>
+      <div id="conflictBadge" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">防撞班檢查：正常</div>
+    </div>
+
+    <div id="personalResult" class="bg-[#18221c] border border-emerald-700/50 rounded-xl p-3 text-xs text-emerald-200">
+      輸入姓名可查詢該員當日勤務班次。
+    </div>
+
+    <!-- 12 班表格 -->
+    <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl overflow-x-auto">
+      <table class="w-full text-xs border-collapse min-w-[540px]">
+        <thead>
+          <tr class="bg-[#151515] text-gray-300 border-b border-[#2d2d2d]">
+            <th class="px-3 py-2 text-left w-28">時段 (24h)</th>
+            <th class="px-3 py-2 text-left">安官（自動拉在營）</th>
+            <th class="px-3 py-2 text-left">哨長（自動拉在營）</th>
+            <th class="px-3 py-2 text-center w-24">狀態</th>
+          </tr>
+        </thead>
+        <tbody id="dutyBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SHIFTS = [
+      '00-02','02-04','04-06','06-08','08-10','10-12',
+      '12-14','14-16','16-18','18-20','20-22','22-24'
+    ];
+    const ROSTER = [
+      { id:'p1', rank:'上尉', name:'王大中', status:'incamp' },
+      { id:'p2', rank:'士官長', name:'賴柏宇', status:'incamp' },
+      { id:'p3', rank:'上士', name:'黃偉銘', status:'incamp' },
+      { id:'p4', rank:'上士', name:'劉育愷', status:'incamp' },
+      { id:'p5', rank:'中士', name:'楊文豪', status:'incamp' },
+      { id:'p6', rank:'中士', name:'黃譯民', status:'incamp' },
+      { id:'p7', rank:'下士', name:'余忠霖', status:'incamp' },
+      { id:'p8', rank:'下士', name:'陳書行', status:'leave' },
+      { id:'p9', rank:'上兵', name:'蔡承恩', status:'train' },
+    ];
+    const records = {
+      '2026-12-20': {
+        '00-02': { officer:'p3', leader:'p5' },
+        '02-04': { officer:'p6', leader:'p7' },
+        '06-08': { officer:'p1', leader:'p4' },
+        '18-20': { officer:'p2', leader:'p1' },
+      }
+    };
+    let role = 'duty';
+
+    function canEditDuty() { return role === 'duty' || role === 'admin'; }
+    function getPeople(showAll) { return showAll ? ROSTER : ROSTER.filter(p => p.status === 'incamp'); }
+    function personLabel(id) {
+      const p = ROSTER.find(x => x.id === id);
+      return p ? `${p.rank} ${p.name}` : '';
+    }
+
+    function render() {
+      const date = document.getElementById('dutyDate').value || '2026-12-20';
+      const showAll = document.getElementById('showAllToggle').checked;
+      const query = document.getElementById('searchName').value.trim();
+      const people = getPeople(showAll);
+      const inCampCount = ROSTER.filter(p => p.status === 'incamp').length;
+      document.getElementById('inCampSummary').textContent = `在營：${inCampCount} 人`;
+
+      document.querySelectorAll('.duty-edit').forEach(b => b.disabled = !canEditDuty());
+      document.getElementById('roleHint').textContent =
+        role === 'admin' ? '目前模擬：管理員（完整權限）' :
+        role === 'duty' ? '目前模擬：值星（僅可編輯勤務表；其餘鎖定）' :
+        '目前模擬：檢視者（唯讀＋可查姓名）';
+
+      records[date] = records[date] || {};
+      const dayRec = records[date];
+      let conflictCount = 0;
+      const hits = [];
+
+      const tbody = document.getElementById('dutyBody');
+      tbody.innerHTML = SHIFTS.map(shift => {
+        const slot = dayRec[shift] || { officer:'', leader:'' };
+        const clash = slot.officer && slot.leader && slot.officer === slot.leader;
+        if (clash) conflictCount++;
+
+        const oMatch = query && personLabel(slot.officer).includes(query);
+        const lMatch = query && personLabel(slot.leader).includes(query);
+        if (oMatch) hits.push(`${shift} 安官`);
+        if (lMatch) hits.push(`${shift} 哨長`);
+
+        const opts = (selected) => `<option value="">-- 未排 --</option>` + people.map(p =>
+          `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${p.rank} ${p.name}${p.status !== 'incamp' ? ' (休/訓)' : ''}</option>`
+        ).join('');
+
+        return `
+          <tr class="border-b border-[#2d2d2d] ${clash ? 'bg-rose-950/40' : ''}">
+            <td class="px-3 py-2 font-bold text-amber-300">${shift}</td>
+            <td class="px-3 py-2 ${oMatch ? 'ring-2 ring-emerald-400 rounded' : ''}">
+              <select ${canEditDuty() ? '' : 'disabled'} onchange="setSlot('${shift}','officer',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${opts(slot.officer)}</select>
+            </td>
+            <td class="px-3 py-2 ${lMatch ? 'ring-2 ring-emerald-400 rounded' : ''}">
+              <select ${canEditDuty() ? '' : 'disabled'} onchange="setSlot('${shift}','leader',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${opts(slot.leader)}</select>
+            </td>
+            <td class="px-3 py-2 text-center font-bold ${clash ? 'text-rose-400' : 'text-emerald-400'}">${clash ? '撞班!' : 'OK'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const badge = document.getElementById('conflictBadge');
+      badge.textContent = conflictCount ? `防撞班檢查：${conflictCount} 班撞班` : '防撞班檢查：正常';
+      badge.className = conflictCount
+        ? 'px-2.5 py-1 rounded-full bg-rose-950 text-rose-300 border border-rose-700/60 font-bold'
+        : 'px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold';
+
+      const pBox = document.getElementById('personalResult');
+      if (!query) {
+        pBox.textContent = '輸入姓名可查詢該員當日勤務班次。';
+      } else if (hits.length) {
+        pBox.innerHTML = `<span class="font-bold text-white">${query}</span> 當日勤務：${hits.map(h => `<span class="inline-block ml-1.5 px-2 py-0.5 rounded bg-emerald-700 text-white font-bold">${h}</span>`).join('')}`;
+      } else {
+        pBox.innerHTML = `<span class="font-bold text-white">${query}</span> 當日無已排勤務。`;
+      }
+    }
+
+    window.setSlot = (shift, field, val) => {
+      if (!canEditDuty()) return;
+      const date = document.getElementById('dutyDate').value || '2026-12-20';
+      records[date] = records[date] || {};
+      records[date][shift] = records[date][shift] || { officer:'', leader:'' };
+      records[date][shift][field] = val;
+      render();
+    };
+
+    document.querySelectorAll('.role-btn').forEach(btn => {
+      btn.onclick = () => {
+        role = btn.dataset.role;
+        document.querySelectorAll('.role-btn').forEach(b => b.className = 'role-btn px-2.5 py-1 rounded text-gray-400');
+        btn.className = 'role-btn px-2.5 py-1 rounded bg-emerald-600 text-white';
+        render();
+      };
+    });
+    ['dutyDate','searchName','showAllToggle'].forEach(id => document.getElementById(id).addEventListener('input', render));
+    document.getElementById('clearSearch').onclick = () => { document.getElementById('searchName').value = ''; render(); };
+    document.getElementById('clearDayBtn').onclick = () => {
+      if (!canEditDuty()) return;
+      records[document.getElementById('dutyDate').value] = {};
+      render();
+    };
+    document.getElementById('copyPrevBtn').onclick = () => {
+      if (!canEditDuty()) return;
+      const cur = document.getElementById('dutyDate').value;
+      const d = new Date(cur + 'T00:00:00');
+      d.setDate(d.getDate() - 1);
+      const prev = d.toISOString().slice(0, 10);
+      if (!records[prev]) return alert('前一日沒有勤務資料可複製');
+      records[cur] = JSON.parse(JSON.stringify(records[prev]));
+      render();
+    };
+    render();
+  </script>
+</body>
+</html>
