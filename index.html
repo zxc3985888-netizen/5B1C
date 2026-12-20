@@ -161,7 +161,8 @@
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <input id="dutySearchInput" type="text" placeholder="查姓名/課表/教官" class="bg-[#121212] border border-[#3a3a3a] rounded-lg px-2 py-1 text-white w-36" />
             <label class="flex items-center gap-1 text-[11px] text-gray-300 px-1.5"><input id="dutyShowAllCb" type="checkbox" />全員</label>
-            <button id="dutyAddTextTableBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold">＋文字表格</button>
+            <button id="dutyAddCourseTableBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold">＋課表</button>
+            <button id="dutyAddSelectTableBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">＋文字表格</button>
             <button id="dutyAddCarsBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-black font-bold">＋車長/駕駛</button>
             <button id="dutyAddStandbyBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold">＋待命班</button>
             <button id="dutyAddTextBtn" type="button" class="duty-up px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">＋文字大格</button>
@@ -261,17 +262,17 @@
     <button data-tab="export" type="button" class="sheet-tab admin-only h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">匯出/備份</button>
   </nav>
 
-  <!-- 新增自訂文字表格 Modal -->
+  <!-- 新增課表 Modal -->
   <div id="dutyTextTableModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
     <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
       <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
-        <h3 class="text-sm font-bold text-cyan-300">＋新增可編輯文字表格</h3>
+        <h3 class="text-sm font-bold text-cyan-300">＋新增課表</h3>
         <button onclick="closeModal('dutyTextTableModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <div class="p-4 space-y-3">
         <div>
           <label class="block text-xs font-bold text-gray-300 mb-1">表格標題</label>
-          <input id="dutyTextTableTitleInput" type="text" placeholder="例如：備勤表、器材交接表" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+          <input id="dutyTextTableTitleInput" type="text" placeholder="例如：戰術課表、器材交接表" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔，可隨時修改）</label>
@@ -285,6 +286,34 @@
       <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2">
         <button onclick="closeModal('dutyTextTableModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
         <button id="dutyTextTableConfirmBtn" type="button" class="px-4 py-1.5 rounded-lg bg-cyan-500 text-black text-xs font-bold">新增</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增文字表格（下拉選單） Modal -->
+  <div id="dutySelectTableModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <h3 class="text-sm font-bold text-indigo-300">＋新增文字表格（下拉選單）</h3>
+        <button onclick="closeModal('dutySelectTableModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">表格標題</label>
+          <input id="dutySelectTableTitleInput" type="text" placeholder="例如：備勤表、器材交接表" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔，可隨時修改）</label>
+          <input id="dutySelectTableRowsInput" type="text" value="2402,0204,0406,0608,0810,1012,1214,1416,1618,1820,2022,2224" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">欄位標題（以逗號分隔，可隨時修改）</label>
+          <input id="dutySelectTableColsInput" type="text" value="欄位1,欄位2" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+      </div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2">
+        <button onclick="closeModal('dutySelectTableModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+        <button id="dutySelectTableConfirmBtn" type="button" class="px-4 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-bold">新增</button>
       </div>
     </div>
   </div>
@@ -412,7 +441,7 @@
       { id: 'log', type: 'slots', title: '簿冊', periods: ['單日'], count: 1 },
       { id: 'mon', type: 'slots', title: '警監', periods: ['單日'], count: 1 },
       { id: 'cam', type: 'slots', title: '相機', periods: ['單日'], count: 1 },
-      { id: 'pwd', type: 'slots', title: '口令', periods: ['單日'], count: 1 },
+      { id: 'pwd', type="slots", title: '口令', periods: ['單日'], count: 1 },
       { id: 'up', type: 'slots', title: '升旗 (0540/0610)', periods: ['單日'], count: 3 },
       { id: 'down', type: 'slots', title: '降旗 (1710/1650)', periods: ['單日'], count: 3 },
       { id: 'meal', type: 'slots', title: '打飯班', periods: ['早','中','晚'], count: 3 }
@@ -426,7 +455,7 @@
           hasShifts = true;
           return { ...b, id: 'shifts', type: 'shifts', title: '哨表' };
         }
-        if (b && b.type === 'text_table') {
+        if (b && (b.type === 'text_table' || b.type === 'select_table')) {
           return {
             ...b,
             rows: Array.isArray(b.rows) && b.rows.length ? b.rows : SHIFTS.slice(),
@@ -492,7 +521,7 @@
         codes: JSON.parse(JSON.stringify(DEFAULT_CODES)), soldiers,
         holidays: { '2026-12': [25] }, adjustments: {}, records: { '2026-12': dec },
         dutyDay: 20, dutyBlocks: JSON.parse(JSON.stringify(DEFAULT_DUTY_BLOCKS)),
-        dutyRecords: { '2026-12': { 20: { texts: { course: '0800-1000 戰術課 教官：王大中' }, cars: {}, shifts: {}, slots: {}, standby: {}, textTables: {} } } },
+        dutyRecords: { '2026-12': { 20: { texts: { course: '0800-1000 戰術課 教官：王大中' }, cars: {}, shifts: {}, slots: {}, standby: {}, textTables: {}, selectTables: {} } } },
         updatedAt: 0
       };
     }
@@ -742,7 +771,7 @@
     const getCell = (sid, day) => getMonthRec()[sid]?.[day] || '';
     const setCell = (sid, day, codeId) => { if (!isAdmin()) return; const r = getMonthRec(); if (!r[sid]) r[sid] = {}; if (!codeId) delete r[sid][day]; else r[sid][day] = codeId; };
 
-    function getDutyDayObj(day) { state.dutyRecords[state.currentMonth] = state.dutyRecords[state.currentMonth] || {}; const r = state.dutyRecords[state.currentMonth][day] || {}; r.texts = r.texts || {}; r.cars = r.cars || {}; r.shifts = r.shifts || {}; r.slots = r.slots || {}; r.standby = r.standby || {}; r.textTables = r.textTables || {}; return state.dutyRecords[state.currentMonth][day] = r; }
+    function getDutyDayObj(day) { state.dutyRecords[state.currentMonth] = state.dutyRecords[state.currentMonth] || {}; const r = state.dutyRecords[state.currentMonth][day] || {}; r.texts = r.texts || {}; r.cars = r.cars || {}; r.shifts = r.shifts || {}; r.slots = r.slots || {}; r.standby = r.standby || {}; r.textTables = r.textTables || {}; r.selectTables = r.selectTables || {}; return state.dutyRecords[state.currentMonth][day] = r; }
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
     function dutyPersonLabel(sid, day) { const s = state.soldiers.find(x => x.id === sid); if (!s) return ''; const c = getCodeObj(getCell(sid, day)); return `${s.rank} ${s.name}${c && !['incamp','duty_stay','duty_guard'].includes(c.category) ? `(${c.label})` : ''}`; }
     function dutyOpts(day, ppl, sel) { return `<option value="">-- 未排 --</option>` + ppl.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${escapeHtml(dutyPersonLabel(p.id, day))}</option>`).join(''); }
@@ -873,6 +902,23 @@
                 }).join('')
                 + `<td class="text-center"><button type="button" ${editable&&rows.length>1?'':'disabled'} onclick="window.dutyDelTextRow('${b.id}',${ri})" class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[11px]">×</button></td></tr>`;
             }).join('') + `</tbody></table>`;
+        } else if (b.type === 'select_table') {
+          const rows = b.rows || SHIFTS.slice(), cols = b.cols || ['欄位1', '欄位2'];
+          const sRec = dayObj.selectTables[b.id] || {};
+          body = `<div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] text-gray-400">列標籤與欄位標題可修改，內容為人員下拉選單</span><div class="flex gap-1.5"><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddSelectCol('${b.id}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-indigo-300 text-[11px] font-bold disabled:opacity-30">+ 欄</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddSelectRow('${b.id}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-indigo-300 text-[11px] font-bold disabled:opacity-30">+ 列</button></div></div>`
+            + `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 pr-1 text-left w-28">列標籤</th>`
+            + cols.map((col, ci) => `<th class="py-1 pr-1 text-left"><div class="flex items-center gap-1"><input ${editable?'':'disabled'} value="${escapeHtml(col)}" onchange="window.dutyRenameSelectCol('${b.id}',${ci},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-0.5 text-xs font-bold text-indigo-300"/><button type="button" ${editable&&cols.length>1?'':'disabled'} onclick="window.dutyDelSelectCol('${b.id}',${ci})" class="px-1 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[10px]">×</button></div></th>`).join('')
+            + `<th class="w-10 text-center">刪</th></tr></thead><tbody>`
+            + rows.map((rk, ri) => {
+              const rObj = sRec[rk] || {};
+              return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(rk)}" onchange="window.dutyRenameSelectRow('${b.id}',${ri},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-xs font-mono text-emerald-300"/></td>`
+                + cols.map((col, ci) => {
+                  const val = rObj[`c${ci}`] || '', m = q && dutyPersonLabel(val, day).includes(q);
+                  if (m) hits.push(`${b.title} ${rk} ${col}`);
+                  return `<td class="py-1 pr-1"><select ${editable?'':'disabled'} onchange="window.dutySetSelectCell('${b.id}','${escapeHtml(rk)}',${ci},this.value)" class="w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-xs text-white">${dutyOpts(day, ppl, val)}</select></td>`;
+                }).join('')
+                + `<td class="text-center"><button type="button" ${editable&&rows.length>1?'':'disabled'} onclick="window.dutyDelSelectRow('${b.id}',${ri})" class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[11px]">×</button></td></tr>`;
+            }).join('') + `</tbody></table>`;
         } else if (b.type === 'cars') {
           const periods = b.periods || ['車號 301','車號 302','車號 305'];
           body = `<div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] text-gray-400">可依車號或時段區分；可新增車號列</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddCarRow('${b.id}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-amber-300 text-[11px] font-bold disabled:opacity-30">+ 車號列</button></div>`
@@ -915,6 +961,13 @@
     window.dutyAddTextRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.rows=b.rows||[]; b.rows.push(`列${b.rows.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyRenameTextRow = (id,ri,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows))return; const oldKey=b.rows[ri], newKey=(v||'').trim()||oldKey; b.rows[ri]=newKey; const t=getDutyDayObj(state.dutyDay).textTables; if(t[id]&&oldKey!==newKey){ t[id][newKey]=t[id][oldKey]||{}; delete t[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyDelTextRow = (id,ri) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows)||b.rows.length<=1)return; const key=b.rows[ri]; b.rows.splice(ri,1); const t=getDutyDayObj(state.dutyDay).textTables; if(t[id])delete t[id][key]; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutySetSelectCell = (id,rowKey,ci,v) => { if(!canEditDuty())return; const t=getDutyDayObj(state.dutyDay).selectTables; t[id]=t[id]||{}; t[id][rowKey]=t[id][rowKey]||{}; if(!v)delete t[id][rowKey]['c'+ci]; else t[id][rowKey]['c'+ci]=v; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyAddSelectCol = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.cols=b.cols||['欄位1']; b.cols.push(`欄位${b.cols.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyRenameSelectCol = (id,ci,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols))return; b.cols[ci]=(v||'').trim()||`欄位${ci+1}`; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyDelSelectCol = (id,ci) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols)||b.cols.length<=1)return; b.cols.splice(ci,1); const t=getDutyDayObj(state.dutyDay).selectTables[id]||{}; Object.keys(t).forEach(rk=>{ const next={}; b.cols.forEach((_,ni)=>{ const srcIdx=ni>=ci?ni+1:ni; next['c'+ni]=t[rk]['c'+srcIdx]||''; }); t[rk]=next; }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyAddSelectRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.rows=b.rows||[]; b.rows.push(`列${b.rows.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyRenameSelectRow = (id,ri,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows))return; const oldKey=b.rows[ri], newKey=(v||'').trim()||oldKey; b.rows[ri]=newKey; const t=getDutyDayObj(state.dutyDay).selectTables; if(t[id]&&oldKey!==newKey){ t[id][newKey]=t[id][oldKey]||{}; delete t[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyDelSelectRow = (id,ri) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows)||b.rows.length<=1)return; const key=b.rows[ri]; b.rows.splice(ri,1); const t=getDutyDayObj(state.dutyDay).selectTables; if(t[id])delete t[id][key]; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutySetCar = (id,p,f,v) => { if(!canEditDuty())return; const c=getDutyDayObj(state.dutyDay).cars; c[id]=c[id]||{}; c[id][p]=c[id][p]||{}; c[id][p][f]=v; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyAddCarRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.periods=b.periods||[]; b.periods.push(`車號 ${300 + b.periods.length + 1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyRenameCarRow = (id,pi,val) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.periods))return; const oldKey=b.periods[pi], newKey=(val||'').trim()||oldKey; b.periods[pi]=newKey; const dayObj=getDutyDayObj(state.dutyDay); if(dayObj.cars[id]&&oldKey!==newKey){ dayObj.cars[id][newKey]=dayObj.cars[id][oldKey]||{}; delete dayObj.cars[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
@@ -931,7 +984,7 @@
     document.getElementById('dutySearchInput').oninput = () => renderDutyTab(getMonthMeta(state.currentMonth));
     document.getElementById('dutyShowAllCb').onchange = () => renderDutyTab(getMonthMeta(state.currentMonth));
 
-    document.getElementById('dutyAddTextTableBtn').onclick = () => {
+    document.getElementById('dutyAddCourseTableBtn').onclick = () => {
       if (!canEditDuty()) return showToast('需值星或管理員權限', true);
       document.getElementById('dutyTextTableTitleInput').value = '';
       document.getElementById('dutyTextTableRowsInput').value = SHIFTS.join(',');
@@ -940,11 +993,26 @@
     };
     document.getElementById('dutyTextTableConfirmBtn').onclick = () => {
       if (!canEditDuty()) return;
-      const title = document.getElementById('dutyTextTableTitleInput').value.trim() || '自訂文字表格';
+      const title = document.getElementById('dutyTextTableTitleInput').value.trim() || '課表';
       const rows = document.getElementById('dutyTextTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean);
       const cols = document.getElementById('dutyTextTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean);
       state.dutyBlocks.unshift({ id: 'tt_' + Date.now(), type: 'text_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] });
-      scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyTextTableModal'); showToast('已新增可編輯文字表格');
+      scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyTextTableModal'); showToast('已新增課表');
+    };
+    document.getElementById('dutyAddSelectTableBtn').onclick = () => {
+      if (!canEditDuty()) return showToast('需值星或管理員權限', true);
+      document.getElementById('dutySelectTableTitleInput').value = '';
+      document.getElementById('dutySelectTableRowsInput').value = SHIFTS.join(',');
+      document.getElementById('dutySelectTableColsInput').value = '欄位1,欄位2';
+      openModal('dutySelectTableModal');
+    };
+    document.getElementById('dutySelectTableConfirmBtn').onclick = () => {
+      if (!canEditDuty()) return;
+      const title = document.getElementById('dutySelectTableTitleInput').value.trim() || '文字表格';
+      const rows = document.getElementById('dutySelectTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean);
+      const cols = document.getElementById('dutySelectTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean);
+      state.dutyBlocks.unshift({ id: 'st_' + Date.now(), type: 'select_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] });
+      scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutySelectTableModal'); showToast('已新增文字表格');
     };
     document.getElementById('dutyAddCarsBtn').onclick = () => {
       if (!canEditDuty()) return showToast('需值星或管理員權限', true);
@@ -962,9 +1030,9 @@
     document.getElementById('dutyAddStandbyBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增待命班標題','待命班（上午 / 下午）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'sb_'+Date.now(),type:'standby',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddTextBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增文字大格標題'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'t_'+Date.now(),type:'text',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddSlotsBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增格位區塊標題（如：哨兵、器材）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'s_'+Date.now(),type:'slots',title:t.trim(),periods:['單日'],count:2}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{}}; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{},selectTables:{}}; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyCopyPrevBtn').onclick = () => { if(!canEditDuty())return; const prev=state.dutyRecords[state.currentMonth]?.[state.dutyDay-1]; if(!prev)return showToast('前一日無勤務資料',true); state.dutyRecords[state.currentMonth][state.dutyDay]=JSON.parse(JSON.stringify(prev)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); showToast('已複製前日勤務'); };
-    document.getElementById('dutyCopyReportBtn').onclick = async () => { const meta=getMonthMeta(state.currentMonth),d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${r['c'+ci]||'-'}`).join(' / ')}`);});} else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
+    document.getElementById('dutyCopyReportBtn').onclick = async () => { const meta=getMonthMeta(state.currentMonth),d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${r['c'+ci]||'-'}`).join(' / ')}`);});} else if(b.type==='select_table'){const sRec=dayObj.selectTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=sRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${dutyPersonLabel(r['c'+ci],d)||'-'}`).join(' / ')}`);});} else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
 
     function renderRosterTab() {
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
