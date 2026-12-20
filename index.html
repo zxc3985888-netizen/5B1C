@@ -1,5 +1,3 @@
-五大一中休假預劃表
-同步中
 <!DOCTYPE html>
 <html lang="zh-Hant" class="dark">
 <head>
@@ -64,6 +62,10 @@
       background-color: #5b8c52; color: #0b140a; font-size: 11px; font-weight: 700;
       text-align: center; height: 23px; border-right: 1px solid #3c6136; border-bottom: 1px solid #3c6136;
     }
+    .drag-handle { cursor: grab; touch-action: none; user-select: none; }
+    .drag-handle:active { cursor: grabbing; }
+    .roster-row-dragging { opacity: 0.45; }
+    .roster-row-over { outline: 2px dashed #34d399; outline-offset: -2px; }
     @keyframes fadeUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     .toast-item { animation: fadeUp 0.2s ease-out; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -108,7 +110,9 @@
         </button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <span id="inCampRateHint" class="text-[11px] text-emerald-300 font-semibold">在營率 --%</span>
+        <button id="autoRestOffDaysBtn" type="button" class="px-2 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 text-violet-200 border border-violet-500/40 text-[11px] font-bold flex items-center gap-1 shrink-0 transition" title="將當月國定假日與例假一鍵設為休.例假">
+          <span>🗓️</span> 例假一鍵排休
+        </button>
         <button id="addSoldierTopBtn" type="button" class="px-2 py-1 rounded-lg bg-emerald-700/60 hover:bg-emerald-600 text-white text-[11px] font-bold">+ 人員</button>
       </div>
     </div>
@@ -129,6 +133,37 @@
           <tbody id="scheduleBody"></tbody>
           <tfoot id="scheduleFoot"></tfoot>
         </table>
+      </div>
+    </section>
+
+    <section id="tab-roster" class="hidden h-full w-full overflow-y-auto sheet-scroll p-3 pb-6">
+      <div class="max-w-5xl mx-auto space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 class="text-base font-bold text-white">人員總覽</h2>
+            <p class="text-xs text-gray-400">可上下調整順序、直接修改階級與姓名，並查看積欠假與慰勞假（含微調）</p>
+          </div>
+          <button id="addSoldierRosterBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">+ 新增人員</button>
+        </div>
+        <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl overflow-x-auto sheet-scroll">
+          <table class="w-full text-xs border-collapse min-w-[760px]">
+            <thead>
+              <tr class="bg-[#151515] text-gray-300 border-b border-[#2d2d2d]">
+                <th class="sticky left-0 z-20 bg-[#151515] px-2 py-2.5 text-center border-r border-[#2d2d2d] w-[72px]">順序</th>
+                <th class="sticky left-[72px] z-20 bg-[#151515] px-2 py-2.5 text-left border-r border-[#2d2d2d] w-[96px]">階級</th>
+                <th class="sticky left-[168px] z-20 bg-[#151515] px-2 py-2.5 text-left border-r border-[#2d2d2d] w-[112px] shadow-[2px_0_6px_rgba(0,0,0,0.45)]">姓名</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">上月積欠</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">本月積欠</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">微調</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">年應慰</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">年已慰</th>
+                <th class="px-2 py-2.5 text-center border-r border-[#2d2d2d]">年未慰</th>
+                <th class="px-2 py-2.5 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="rosterTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -182,6 +217,7 @@
       </div>
     </div>
     <button data-tab="schedule" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">排假表</button>
+    <button data-tab="roster" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">人員總覽</button>
     <button data-tab="codes" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">代碼設定</button>
     <button data-tab="export" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">匯出/備份</button>
   </nav>
@@ -451,6 +487,7 @@
     }
 
     let state = createDemoState(), hasLocalCache = false, isPointerDown = false, isApplyingRemote = false, pushTimer = null, unsubscribeSnapshot = null;
+    let dragSoldierIdx = null, dragTouchRow = null, dragTouchTargetIdx = null;
     let db = null, scheduleDocRef = null;
     try {
       const app = initializeApp(firebaseConfig);
@@ -666,7 +703,7 @@
       document.getElementById('rocBadge').textContent = `${meta.rocYear}年${meta.month}月`;
       const firstTab = document.querySelector('[data-tab="schedule"]');
       if (firstTab) firstTab.textContent = `${meta.month}月排假表`;
-      renderModeUI(); renderTabs(); renderBrushPalette(); renderGrid(meta); renderCodesTab();
+      renderModeUI(); renderTabs(); renderBrushPalette(); renderGrid(meta); renderRosterTab(); renderCodesTab();
     }
 
     function renderModeUI() {
@@ -688,7 +725,7 @@
     }
 
     function renderTabs() {
-      ['schedule', 'codes', 'export'].forEach(t => {
+      ['schedule', 'roster', 'codes', 'export'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', state.activeTab !== t);
         document.querySelector(`.sheet-tab[data-tab="${t}"]`).className = state.activeTab === t
           ? 'sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center bg-[#2d2d2d] text-emerald-400 border-t-2 border-t-emerald-500'
@@ -742,7 +779,6 @@
 
       let minRate = 100;
       if (state.soldiers.length) meta.days.forEach(d => { const r = Math.round((dailyInCamp[d.day] / state.soldiers.length) * 100); if (r < minRate) minRate = r; });
-      document.getElementById('inCampRateHint').textContent = `最低在營率 ${minRate}%`;
 
       tbody.querySelectorAll('.cell-box').forEach(box => {
         box.addEventListener('pointerdown', () => { if (state.mode === 'brush') { isPointerDown = true; paintBox(box); } });
@@ -755,6 +791,156 @@
     }
 
     function paintBox(box) { setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush); scheduleCloudPush(); renderGrid(getMonthMeta(state.currentMonth)); }
+
+    function renderRosterTab() {
+      const tbody = document.getElementById('rosterTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = state.soldiers.map((s, idx) => {
+        const st = calcSoldierStats(s, state.currentMonth);
+        const rc = getRankColor(s.rank);
+        const adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
+        return `
+          <tr class="roster-row border-b border-[#2d2d2d] hover:bg-[#252525]" data-idx="${idx}" draggable="true">
+            <td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap">
+              <span class="drag-handle inline-flex items-center px-1 py-0.5 text-gray-400 hover:text-emerald-300 text-xs" data-drag-idx="${idx}" title="拖拉調整順序">⋮⋮</span>
+              <button type="button" onclick="window.moveSoldier(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1 py-0.5 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] disabled:opacity-30 text-[11px]">↑</button>
+              <button type="button" onclick="window.moveSoldier(${idx}, 1)" ${idx === state.soldiers.length - 1 ? 'disabled' : ''} class="px-1 py-0.5 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] disabled:opacity-30 text-[11px]">↓</button>
+            </td>
+            <td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};">
+              <input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${s.id}', 'rank', this.value)"
+                class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold focus:outline-none focus:ring-1 focus:ring-white" style="color:${rc.text};" />
+            </td>
+            <td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d] shadow-[2px_0_6px_rgba(0,0,0,0.45)]">
+              <input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${s.id}', 'name', this.value)"
+                class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white focus:outline-none focus:border-emerald-500" />
+            </td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-gray-200">${st.prevOwed}</td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed > 0 ? 'text-rose-400' : 'text-emerald-400'}">${st.owed}</td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap">
+              <button type="button" onclick="window.adjustRosterOwed('${s.id}', -1)" class="w-6 h-6 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] text-white font-bold">-</button>
+              <span class="inline-block min-w-[26px] font-bold ${st.adj > 0 ? 'text-rose-400' : st.adj < 0 ? 'text-emerald-400' : 'text-gray-300'}">${adjText}</span>
+              <button type="button" onclick="window.adjustRosterOwed('${s.id}', 1)" class="w-6 h-6 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] text-white font-bold">+</button>
+            </td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td>
+            <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain < 0 ? 'text-rose-400' : 'text-emerald-400'}">${st.yrComfortRemain}</td>
+            <td class="px-2 py-1.5 text-center whitespace-nowrap">
+              <button type="button" onclick="window.openEditSoldier('${s.id}')" class="px-2 py-1 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] text-gray-200 text-[11px]">額度</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // 桌面滑鼠拖拉排序
+      tbody.querySelectorAll('.roster-row').forEach(row => {
+        row.addEventListener('dragstart', (e) => {
+          dragSoldierIdx = Number(row.dataset.idx);
+          row.classList.add('roster-row-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(dragSoldierIdx));
+          }
+        });
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over'));
+          row.classList.add('roster-row-over');
+        });
+        row.addEventListener('dragleave', () => row.classList.remove('roster-row-over'));
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const fromIdx = dragSoldierIdx !== null ? dragSoldierIdx : Number(e.dataTransfer?.getData('text/plain'));
+          const toIdx = Number(row.dataset.idx);
+          tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
+          dragSoldierIdx = null;
+          if (!Number.isNaN(fromIdx) && !Number.isNaN(toIdx) && fromIdx !== toIdx) {
+            reorderSoldier(fromIdx, toIdx);
+          }
+        });
+        row.addEventListener('dragend', () => {
+          dragSoldierIdx = null;
+          tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
+        });
+      });
+
+      // 手機／平板觸控拖拉排序（以 ⋮⋮ 把手啟動）
+      tbody.querySelectorAll('.drag-handle').forEach(handle => {
+        handle.addEventListener('touchstart', (e) => {
+          const fromIdx = Number(handle.dataset.dragIdx);
+          const row = tbody.querySelector(`.roster-row[data-idx="${fromIdx}"]`);
+          if (!row) return;
+          dragSoldierIdx = fromIdx;
+          dragTouchRow = row;
+          dragTouchTargetIdx = fromIdx;
+          row.classList.add('roster-row-dragging');
+        }, { passive: true });
+
+        handle.addEventListener('touchmove', (e) => {
+          if (dragSoldierIdx === null || !e.touches.length) return;
+          e.preventDefault();
+          const touch = e.touches[0];
+          const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
+          const targetRow = targetEl ? targetEl.closest('.roster-row') : null;
+          tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over'));
+          if (targetRow) {
+            targetRow.classList.add('roster-row-over');
+            dragTouchTargetIdx = Number(targetRow.dataset.idx);
+          }
+        }, { passive: false });
+
+        const finishTouchDrag = () => {
+          const fromIdx = dragSoldierIdx;
+          const toIdx = dragTouchTargetIdx;
+          tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
+          dragSoldierIdx = null;
+          dragTouchRow = null;
+          dragTouchTargetIdx = null;
+          if (fromIdx !== null && toIdx !== null && fromIdx !== toIdx) {
+            reorderSoldier(fromIdx, toIdx);
+          }
+        };
+        handle.addEventListener('touchend', finishTouchDrag);
+        handle.addEventListener('touchcancel', finishTouchDrag);
+      });
+    }
+
+    function reorderSoldier(fromIdx, toIdx) {
+      if (fromIdx < 0 || fromIdx >= state.soldiers.length || toIdx < 0 || toIdx >= state.soldiers.length || fromIdx === toIdx) return;
+      const [moved] = state.soldiers.splice(fromIdx, 1);
+      state.soldiers.splice(toIdx, 0, moved);
+      scheduleCloudPush();
+      renderAll();
+      showToast(`已調整 ${moved.rank}${moved.name} 的順序`);
+    }
+
+    window.moveSoldier = (idx, dir) => {
+      const target = idx + dir;
+      if (target < 0 || target >= state.soldiers.length) return;
+      reorderSoldier(idx, target);
+    };
+
+    window.inlineEditSoldier = (id, field, val) => {
+      const s = state.soldiers.find(x => x.id === id);
+      if (!s) return;
+      const trimmed = String(val || '').trim();
+      if (!trimmed) {
+        renderRosterTab();
+        return showToast('階級與姓名不可為空', true);
+      }
+      s[field] = trimmed;
+      scheduleCloudPush();
+      renderGrid(getMonthMeta(state.currentMonth));
+      if (field === 'rank') renderRosterTab();
+      showToast('已更新人員資料');
+    };
+
+    window.adjustRosterOwed = (sid, delta) => {
+      state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {};
+      state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta;
+      scheduleCloudPush();
+      renderRosterTab();
+    };
 
     function renderCodesTab() {
       const catNames = { leave: '休/例假', comfort: '慰/補假', duty_stay: '留守', duty_guard: '值星/衛哨', other_leave: '受訓/公假', incamp: '在營' };
@@ -851,11 +1037,27 @@
     document.getElementById('btnViewMode').onclick = () => { state.mode = 'view'; saveLocalState(); renderModeUI(); };
     document.getElementById('btnSingleMode').onclick = () => { state.mode = 'single'; saveLocalState(); renderModeUI(); showToast('已切換至單格模式'); };
     document.getElementById('btnBrushMode').onclick = () => { state.mode = 'brush'; saveLocalState(); renderModeUI(); showToast('已切換至畫筆模式'); };
-    document.querySelectorAll('.sheet-tab').forEach(btn => { btn.onclick = () => { state.activeTab = btn.dataset.tab; saveLocalState(); renderTabs(); if (state.activeTab === 'codes') renderCodesTab(); }; });
+    document.querySelectorAll('.sheet-tab').forEach(btn => { btn.onclick = () => { state.activeTab = btn.dataset.tab; saveLocalState(); renderTabs(); if (state.activeTab === 'roster') renderRosterTab(); if (state.activeTab === 'codes') renderCodesTab(); }; });
     document.getElementById('monthPicker').onchange = (e) => { if (!e.target.value) return; state.currentMonth = e.target.value; scheduleCloudPush(); renderAll(); };
     const shiftMonth = (d) => { const [y, m] = state.currentMonth.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); state.currentMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; scheduleCloudPush(); renderAll(); };
     document.getElementById('prevMonthBtn').onclick = () => shiftMonth(-1);
     document.getElementById('nextMonthBtn').onclick = () => shiftMonth(1);
+
+    document.getElementById('autoRestOffDaysBtn').onclick = () => {
+      const meta = getMonthMeta(state.currentMonth);
+      let count = 0;
+      state.soldiers.forEach(s => {
+        meta.days.forEach(d => {
+          if (d.isWeekend || d.isHoliday) {
+            setCell(s.id, d.day, 'rest');
+            count++;
+          }
+        });
+      });
+      scheduleCloudPush();
+      renderGrid(meta);
+      showToast(`已將當月國定假日與例假設為休.例假（${count} 格）`);
+    };
 
     let tempHolidays = new Set();
     document.getElementById('openHolidayBtn').onclick = () => {
@@ -906,6 +1108,7 @@
       document.getElementById('sEntitled').value = 10; document.getElementById('sPrevOwed').value = 0; document.getElementById('sAnnualComfort').value = 14; document.getElementById('sHistComfort').value = 0;
       document.getElementById('deleteSoldierBtn').classList.add('hidden'); openModal('soldierModal');
     };
+    document.getElementById('addSoldierRosterBtn').onclick = () => document.getElementById('addSoldierTopBtn').click();
     document.getElementById('soldierForm').onsubmit = (e) => {
       e.preventDefault();
       const id = document.getElementById('editSoldierId').value;
