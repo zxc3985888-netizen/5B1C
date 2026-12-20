@@ -15,8 +15,8 @@
   <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h1 class="text-sm font-bold text-white">📋 duty 階梯式點名測試版</h1>
-        <p class="text-[11px] text-gray-400">早 / 中 / 晚階梯排班＋執勤中開關即時移出閒置區＋40 報到 45 交接緩衝</p>
+        <h1 class="text-sm font-bold text-white">📋 duty 階梯式點名測試版（單格單項＋彈性覆寫）</h1>
+        <p class="text-[11px] text-gray-400">車長/駕駛與會客室分開階梯｜已排除人員可改綠燈跳回閒置｜40 報到 45 交接緩衝</p>
       </div>
       <span id="phaseBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border"></span>
     </div>
@@ -51,13 +51,22 @@
     <div id="shiftRows" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs"></div>
   </div>
 
-  <!-- 階梯區塊：早 -> 中 -> 晚 -->
-  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2.5">
+  <!-- 獨立階梯 1：車長 / 駕駛 -->
+  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
     <div class="flex items-center justify-between">
-      <h2 class="text-xs font-bold text-amber-300">勤務階梯（車長/駕駛 + 會客室，按「執勤中」立刻移出閒置）</h2>
-      <span class="text-[11px] text-gray-400">階梯縮排顯示</span>
+      <h2 class="text-xs font-bold text-amber-300">🚚 車長 / 駕駛階梯（單格單項）</h2>
+      <span class="text-[11px] text-gray-400">早 → 中 → 晚</span>
     </div>
-    <div id="ladderContainer" class="space-y-2 text-xs"></div>
+    <div id="carsLadder" class="space-y-1.5 text-xs"></div>
+  </div>
+
+  <!-- 獨立階梯 2：會客室 -->
+  <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 space-y-2">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-bold text-indigo-300">🏠 會客室階梯（單格單項）</h2>
+      <span class="text-[11px] text-gray-400">早 → 中 → 晚</span>
+    </div>
+    <div id="visitsLadder" class="space-y-1.5 text-xs"></div>
   </div>
 
   <!-- 閒置點名區 -->
@@ -76,7 +85,7 @@
   <!-- 已排除／有勤務集中紅燈區 -->
   <div id="excludedRollCallCard" class="bg-[#1e1e1e] border border-rose-700/50 rounded-xl p-3 space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-xs font-bold text-rose-300">🔴 已排除／有勤務人員集中區（自動紅燈＋備註）</h3>
+      <h3 class="text-xs font-bold text-rose-300">🔴 已排除／有勤務人員集中區（可改綠燈跳回閒置）</h3>
       <span id="excludedCount" class="text-[11px] text-rose-200"></span>
     </div>
     <div id="excludedRollCallList" class="space-y-1.5 text-xs"></div>
@@ -114,16 +123,24 @@
         '0204': { o: 'p18', l: 'p19' },
         '1214': { o: 'p07', l: 'p10' },
       },
-      ladder: {
-        am:    { active: false, car: 'p04', visit: 'p02' },
-        pm:    { active: true,  car: 'p20', visit: 'p01' }, // 預設中段執勤中，方便一打開就看到效果
-        night: { active: false, car: 'p10', visit: '' }
+      // 車長/駕駛：單格單項
+      cars: {
+        am:    { active: false, personId: 'p04' },
+        pm:    { active: true,  personId: 'p20' },
+        night: { active: false, personId: '' }
       },
-      manualLights: {},
+      // 會客室：單格單項
+      visits: {
+        am:    { active: false, personId: 'p02' },
+        pm:    { active: true,  personId: 'p01' },
+        night: { active: false, personId: 'p10' }
+      },
+      // 燈號覆寫：null 代表跟隨自動排除，'green'/'yellow'/'red' 代表手動指定
+      overrideLights: {},
       rollCallNotes: {}
     };
 
-    let periodMode = 'auto'; // 'auto' | 'am' | 'pm' | 'night' | 'all'
+    let periodMode = 'auto';
 
     function getActiveDate() {
       if (!document.getElementById('useSimTimeCb').checked) return new Date();
@@ -183,28 +200,52 @@
     function personSelectHtml(selectedId, onChangeExpr) {
       const opts = [`<option value="">-- 未排 --</option>`]
         .concat(roster.map(r => `<option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>${r.rank} ${r.name}</option>`));
-      return `<select onchange="${onChangeExpr}" class="bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500">${opts.join('')}</select>`;
+      return `<select onchange="${onChangeExpr}" class="flex-1 min-w-0 bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500">${opts.join('')}</select>`;
     }
 
-    window.toggleLadderActive = (periodKey) => {
-      dayObj.ladder[periodKey].active = !dayObj.ladder[periodKey].active;
-      // 切開關時若在「跟隨時間」模式且跟目前時段不同，自動切到該時段方便立刻看到效果
+    function renderSingleLadder(containerId, sourceMap, labelPrefix, accentBorder) {
+      const wrap = document.getElementById(containerId);
+      wrap.innerHTML = PERIODS.map(p => {
+        const item = sourceMap[p.key];
+        return `<div class="${p.indent} bg-[#121212] border ${item.active ? 'border-rose-600/80' : p.border || accentBorder} rounded-lg px-2.5 py-2 flex flex-wrap items-center gap-2">
+          <span class="shrink-0 font-bold text-gray-200 w-10">${p.label}</span>
+          ${personSelectHtml(item.personId, `window.setBlockPerson('${containerId}','${p.key}',this.value)`)}
+          <button type="button" onclick="window.toggleBlockActive('${containerId}','${p.key}')" class="shrink-0 px-2 py-0.5 rounded border text-[11px] font-bold ${item.active ? 'bg-rose-600 text-white border-rose-400' : 'bg-[#1e1e1e] text-gray-300 border-[#3a3a3a]'}">
+            ${item.active ? '🔴 執勤中' : '執勤中：關'}
+          </button>
+        </div>`;
+      }).join('');
+    }
+
+    window.setBlockPerson = (containerId, periodKey, val) => {
+      const map = containerId === 'carsLadder' ? dayObj.cars : dayObj.visits;
+      map[periodKey].personId = val;
+      renderAll();
+    };
+
+    window.toggleBlockActive = (containerId, periodKey) => {
+      const map = containerId === 'carsLadder' ? dayObj.cars : dayObj.visits;
+      map[periodKey].active = !map[periodKey].active;
       const nowPeriod = analyzeShiftContext(getActiveDate()).timePeriodKey;
-      if (periodMode === 'auto' && dayObj.ladder[periodKey].active && periodKey !== nowPeriod) {
+      if (periodMode === 'auto' && map[periodKey].active && periodKey !== nowPeriod) {
         periodMode = periodKey;
       }
       renderAll();
     };
 
-    window.setLadderPerson = (periodKey, role, val) => {
-      dayObj.ladder[periodKey][role] = val;
+    window.setLightOverride = (bucketKey, sid, light) => {
+      dayObj.overrideLights[bucketKey] = dayObj.overrideLights[bucketKey] || {};
+      if (light === null) delete dayObj.overrideLights[bucketKey][sid];
+      else dayObj.overrideLights[bucketKey][sid] = light;
       renderAll();
     };
 
-    window.cycleLight = (bucketKey, sid) => {
-      dayObj.manualLights[bucketKey] = dayObj.manualLights[bucketKey] || {};
-      const cur = dayObj.manualLights[bucketKey][sid] || 'green';
-      dayObj.manualLights[bucketKey][sid] = cur === 'green' ? 'yellow' : cur === 'yellow' ? 'red' : 'green';
+    window.cycleIdleLight = (bucketKey, sid, wasExcluded) => {
+      dayObj.overrideLights[bucketKey] = dayObj.overrideLights[bucketKey] || {};
+      const cur = dayObj.overrideLights[bucketKey][sid] || 'green';
+      const next = cur === 'green' ? 'yellow' : cur === 'yellow' ? 'red' : (wasExcluded ? null : 'green');
+      if (next === null) delete dayObj.overrideLights[bucketKey][sid];
+      else dayObj.overrideLights[bucketKey][sid] = next;
       renderAll();
     };
 
@@ -214,35 +255,6 @@
       if (!v) delete dayObj.rollCallNotes[bucketKey][sid];
       else dayObj.rollCallNotes[bucketKey][sid] = v;
     };
-
-    function renderLadder(ctx) {
-      const wrap = document.getElementById('ladderContainer');
-      wrap.innerHTML = PERIODS.map(p => {
-        const row = dayObj.ladder[p.key];
-        const isCurrent = (periodMode === 'auto' && ctx.timePeriodKey === p.key) || periodMode === p.key || periodMode === 'all';
-        return `<div class="${p.indent} bg-[#121212] border ${row.active ? 'border-rose-600/80' : p.border} rounded-xl p-2.5 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-white">${p.label}</span>
-              ${isCurrent ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/50">套用中</span>' : ''}
-            </div>
-            <button type="button" onclick="window.toggleLadderActive('${p.key}')" class="px-2.5 py-0.5 rounded border text-[11px] font-bold ${row.active ? 'bg-rose-600 text-white border-rose-400' : 'bg-[#1e1e1e] text-gray-300 border-[#3a3a3a]'}">
-              ${row.active ? '🔴 執勤中（已排除）' : '執勤中開關：關'}
-            </button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label class="flex items-center gap-1.5 text-[11px] text-gray-300">
-              <span class="shrink-0 w-14">車長/駕駛</span>
-              ${personSelectHtml(row.car, `window.setLadderPerson('${p.key}','car',this.value)`)}
-            </label>
-            <label class="flex items-center gap-1.5 text-[11px] text-gray-300">
-              <span class="shrink-0 w-14">會客室</span>
-              ${personSelectHtml(row.visit, `window.setLadderPerson('${p.key}','visit',this.value)`)}
-            </label>
-          </div>
-        </div>`;
-      }).join('');
-    }
 
     function renderShiftTable(ctx) {
       const wrap = document.getElementById('shiftRows');
@@ -278,7 +290,8 @@
       document.getElementById('shiftBufferHint').textContent = `手機時間：${ctx.timePeriodLabel}`;
 
       renderShiftTable(ctx);
-      renderLadder(ctx);
+      renderSingleLadder('carsLadder', dayObj.cars, '車長/駕駛', 'border-amber-700/40');
+      renderSingleLadder('visitsLadder', dayObj.visits, '會客室', 'border-indigo-700/40');
 
       const effectivePeriods = periodMode === 'all'
         ? ['am', 'pm', 'night']
@@ -301,28 +314,32 @@
       });
 
       effectivePeriods.forEach(pk => {
-        const row = dayObj.ladder[pk];
         const label = PERIODS.find(x => x.key === pk)?.label || pk;
-        if (row && row.active) {
-          addReason(row.car, `${label}車長/駕駛執勤中`);
-          addReason(row.visit, `${label}會客室執勤中`);
-        }
+        if (dayObj.cars[pk]?.active) addReason(dayObj.cars[pk].personId, `${label}車長/駕駛執勤中`);
+        if (dayObj.visits[pk]?.active) addReason(dayObj.visits[pk].personId, `${label}會客室執勤中`);
       });
 
       const bucketKey = `${ctx.currentShift}_${effectivePeriods.join('+')}`;
-      dayObj.manualLights[bucketKey] = dayObj.manualLights[bucketKey] || {};
+      dayObj.overrideLights[bucketKey] = dayObj.overrideLights[bucketKey] || {};
       dayObj.rollCallNotes[bucketKey] = dayObj.rollCallNotes[bucketKey] || {};
-      const lights = dayObj.manualLights[bucketKey];
+      const overrides = dayObj.overrideLights[bucketKey];
       const notes = dayObj.rollCallNotes[bucketKey];
 
-      const excludedPpl = [];
       const idlePpl = [];
+      const excludedPpl = [];
+
       roster.forEach(p => {
         const reasons = autoExcluded.get(p.id);
-        if (reasons && reasons.size) {
-          excludedPpl.push({ ...p, reasons: Array.from(reasons) });
+        const hasAuto = !!(reasons && reasons.size);
+        const ov = overrides[p.id]; // 'green' | 'yellow' | 'red' | undefined
+
+        // 已排除者若被手動改成綠燈或黃燈，就跳回閒置區
+        if (hasAuto && (ov === 'green' || ov === 'yellow')) {
+          idlePpl.push({ ...p, light: ov, reasons: Array.from(reasons), fromExcluded: true });
+        } else if (hasAuto) {
+          excludedPpl.push({ ...p, light: ov || 'red', reasons: Array.from(reasons) });
         } else {
-          idlePpl.push({ ...p, light: lights[p.id] || 'green' });
+          idlePpl.push({ ...p, light: ov || 'green', reasons: [], fromExcluded: false });
         }
       });
 
@@ -336,10 +353,12 @@
       document.getElementById('dutyRollCallList').innerHTML = idlePpl.map(p => {
         const b = lightBadge(p.light);
         const val = notes[p.id] || '';
-        return `<div class="flex items-center gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5">
-          <button type="button" onclick="window.cycleLight('${bucketKey}','${p.id}')" class="shrink-0 px-2 py-0.5 rounded border text-[11px] font-bold ${b.cls}">${b.dot} ${b.label}</button>
+        const tag = p.fromExcluded ? `<button type="button" onclick="window.setLightOverride('${bucketKey}','${p.id}',null)" class="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-200 border border-sky-700/50">交還自動</button>` : '';
+        return `<div class="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5">
+          <button type="button" onclick="window.cycleIdleLight('${bucketKey}','${p.id}',${p.fromExcluded})" class="shrink-0 px-2 py-0.5 rounded border text-[11px] font-bold ${b.cls}">${b.dot} ${b.label}</button>
           <span class="shrink-0 w-20 font-bold text-gray-100">${p.rank} ${p.name}</span>
-          <input type="text" value="${val.replace(/"/g, '&quot;')}" placeholder="備註（如：醫務所、公差、有勤務）" oninput="window.setRollNote('${bucketKey}','${p.id}',this.value)" class="flex-1 min-w-0 bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          ${tag}
+          <input type="text" value="${val.replace(/"/g, '&quot;')}" placeholder="備註（如：醫務所、公差、已放行）" oninput="window.setRollNote('${bucketKey}','${p.id}',this.value)" class="flex-1 min-w-[140px] bg-[#1a1a1a] border border-[#3a3a3a] rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500" />
         </div>`;
       }).join('');
 
@@ -348,8 +367,9 @@
         ? excludedPpl.map(p => {
             const val = notes[p.id] || '';
             return `<div class="flex flex-col sm:flex-row sm:items-center gap-1.5 bg-rose-950/25 border border-rose-800/50 rounded-lg px-2.5 py-1.5">
-              <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                <span class="px-2 py-0.5 rounded border text-[11px] font-bold bg-rose-950 text-rose-200 border-rose-600/60">🔴 紅燈</span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" onclick="window.setLightOverride('${bucketKey}','${p.id}','green')" class="px-2 py-0.5 rounded border text-[11px] font-bold bg-rose-950 text-rose-200 border-rose-600/60 hover:bg-emerald-900 hover:text-emerald-200">🔴 改綠放回</button>
+                <button type="button" onclick="window.setLightOverride('${bucketKey}','${p.id}','yellow')" class="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-amber-950/70 text-amber-200 border-amber-600/50">🟡</button>
                 <span class="font-bold text-rose-100">${p.rank} ${p.name}</span>
                 <span class="text-[11px] text-rose-300">(${p.reasons.join('、')})</span>
               </div>
@@ -369,7 +389,7 @@
         }
         if (yellowPpl.length) {
           lines.push('— 黃燈 —');
-          yellowPpl.forEach(p => lines.push(`🟡 ${p.rank} ${p.name}${notes[p.id] ? `：${notes[p.id]}` : ''}`));
+          yellowPpl.forEach(p => lines.push(`🟡 ${p.rank} ${p.name}${p.fromExcluded ? '（已從排除拉回）' : ''}${notes[p.id] ? `：${notes[p.id]}` : ''}`));
         }
         if (excludedPpl.length) {
           lines.push('— 已排除集中區 —');
