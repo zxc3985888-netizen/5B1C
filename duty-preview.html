@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>勤務表範本 v3（2402起算・可調序・可增刪格子）</title>
+  <title>勤務表範本 v4（大格自由排序・課表教官文字格）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background:#0d1117; color:#e6edf3; font-family:"Noto Sans TC",sans-serif; }
@@ -13,14 +13,14 @@
 </head>
 <body class="min-h-screen p-3 sm:p-5">
   <div class="max-w-5xl mx-auto space-y-3">
-    <!-- 頂部列 -->
-    <header class="glass rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-2 z-30">
+    <!-- 頂部權限列 -->
+    <header class="glass rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
       <div>
         <div class="flex items-center gap-2">
-          <h1 class="text-sm sm:text-base font-bold text-white">勤務表控制台</h1>
-          <span id="saveBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">本機已自動存</span>
+          <h1 class="text-sm sm:text-base font-bold text-white">勤務與課表控制台</h1>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">本機已自動存</span>
         </div>
-        <p id="roleHint" class="text-xs text-slate-400 mt-0.5">值星：僅可編輯勤務表；排假表與系統設定鎖定</p>
+        <p id="roleHint" class="text-xs text-slate-400 mt-0.5">值星：僅可編輯勤務與課表；其餘鎖定</p>
       </div>
       <div class="flex items-center gap-1 bg-[#0d1117] p-1 rounded-xl border border-[#30363d] text-xs font-bold">
         <button data-role="viewer" class="role-btn px-2.5 py-1 rounded-lg text-slate-400">檢視者</button>
@@ -29,16 +29,16 @@
       </div>
     </header>
 
-    <!-- 查詢與在營列 -->
+    <!-- 查詢與操作列 -->
     <section class="glass rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs items-end">
       <div class="sm:col-span-3">
         <label class="block text-slate-400 mb-1">日期</label>
         <input id="dutyDate" type="date" value="2026-12-20" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white [color-scheme:dark]" />
       </div>
       <div class="sm:col-span-5">
-        <label class="block text-slate-400 mb-1">查姓名（顯示當日全部勤務）</label>
+        <label class="block text-slate-400 mb-1">查姓名 / 課表 / 教官</label>
         <div class="flex gap-1.5">
-          <input id="searchName" type="text" placeholder="輸入姓名，如：王大中" class="flex-1 bg-[#0d1117] border border-[#30363d] rounded-xl px-3 py-2 text-white" />
+          <input id="searchName" type="text" placeholder="輸入關鍵字，如：王大中、體能、教官" class="flex-1 bg-[#0d1117] border border-[#30363d] rounded-xl px-3 py-2 text-white" />
           <button id="clearSearch" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] font-bold">清除</button>
         </div>
       </div>
@@ -50,106 +50,65 @@
       </div>
     </section>
 
-    <!-- 操作列 -->
     <section class="flex flex-wrap gap-2 text-xs">
+      <button id="openAddBlockBtn" class="duty-edit px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">＋ 新增整張大格</button>
       <button id="copyPrevBtn" class="duty-edit px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">複製前一日</button>
       <button id="copyTextBtn" class="px-3 py-2 rounded-xl bg-[#21262d] hover:bg-[#30363d] text-white font-bold">複製今日文字報表</button>
-      <button id="openAddDutyBtn" class="duty-edit px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">＋ 新增勤務</button>
       <button id="clearDayBtn" class="duty-edit px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800/60 font-bold ml-auto">清空當日</button>
     </section>
 
-    <!-- 個人查詢結果 -->
     <div id="personalResult" class="glass rounded-2xl p-3 text-xs text-emerald-200">
-      輸入姓名即可查詢該員當日所有勤務。
+      輸入姓名或關鍵字可查詢當日勤務與課表。
     </div>
 
-    <!-- 車長 / 駕駛矩陣 -->
-    <section id="carMatrixCard" class="glass rounded-2xl p-3.5 space-y-2.5">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xs sm:text-sm font-bold text-amber-300">車長 / 駕駛派車表</h2>
-        <button id="addCarPeriodBtn" class="duty-edit text-[11px] px-2.5 py-1 rounded-lg bg-[#21262d] hover:bg-[#30363d] text-slate-200 font-bold">＋ 加時段</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs border-collapse">
-          <thead>
-            <tr class="text-slate-400 border-b border-[#30363d]">
-              <th class="py-2 px-2 text-left w-28">時段</th>
-              <th class="py-2 px-2 text-left">車長</th>
-              <th class="py-2 px-2 text-left">駕駛</th>
-              <th class="py-2 px-2 text-right w-24">排序/刪</th>
-            </tr>
-          </thead>
-          <tbody id="carMatrixBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 常駐 / 升旗降旗 / 打飯班 / 自訂 -->
-    <section class="glass rounded-2xl p-3.5 space-y-2.5">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="text-xs sm:text-sm font-bold text-sky-300">常駐 / 升旗降旗 / 打飯班 / 自訂勤務</h2>
-        <span class="text-[11px] text-slate-400">可用 ↑↓ 調序、± 增減格子</span>
-      </div>
-      <div id="extraDutiesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"></div>
-    </section>
-
-    <!-- 固定 24h 12 班哨表 -->
-    <section class="glass rounded-2xl overflow-hidden">
-      <div class="px-3.5 py-2.5 border-b border-[#30363d] flex items-center justify-between">
-        <h2 class="text-xs sm:text-sm font-bold text-white">24 小時制 12 班哨表（時間固定）</h2>
-        <span class="text-[11px] text-slate-400">2402 起算・每班 2 小時</span>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs border-collapse min-w-[460px]">
-          <thead>
-            <tr class="bg-[#0d1117] text-slate-400 border-b border-[#30363d]">
-              <th class="px-3 py-2 text-left w-28">固定時段</th>
-              <th class="px-3 py-2 text-left">安官</th>
-              <th class="px-3 py-2 text-left">哨長</th>
-            </tr>
-          </thead>
-          <tbody id="dutyBody"></tbody>
-        </table>
-      </div>
-    </section>
+    <!-- 整張大格動態容器（可自由上下調序） -->
+    <main id="blocksContainer" class="space-y-3"></main>
   </div>
 
-  <!-- 新增勤務 Modal -->
-  <div id="addDutyModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3">
+  <!-- 新增整張大格 Modal -->
+  <div id="addBlockModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3">
     <div class="glass rounded-2xl w-full max-w-sm p-4 space-y-3 text-xs">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-white">新增勤務項目</h3>
-        <button id="closeAddDutyBtn" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+        <h3 class="text-sm font-bold text-white">新增整張大格</h3>
+        <button id="closeAddBlockBtn" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <div>
-        <label class="block text-slate-300 mb-1">勤務名稱</label>
-        <input id="newDutyName" type="text" placeholder="例如：營門哨、彈藥庫、打掃" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3 py-2 text-white" />
+        <label class="block text-slate-300 mb-1">大格標題</label>
+        <input id="newBlockTitle" type="text" placeholder="例如：今日課表、教官名冊、裝備檢查" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-3 py-2 text-white" />
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="block text-slate-300 mb-1">初始格子數</label>
-          <select id="newDutyCount" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white">
-            <option value="1">1 格</option><option value="2">2 格</option><option value="3" selected>3 格</option>
-            <option value="4">4 格</option><option value="5">5 格</option><option value="6">6 格</option>
+          <label class="block text-slate-300 mb-1">大格類型</label>
+          <select id="newBlockType" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white">
+            <option value="text">課表 / 教官文字格</option>
+            <option value="slots">人員下拉格（可增減）</option>
+            <option value="cars">車長/駕駛矩陣</option>
           </select>
         </div>
-        <div>
-          <label class="block text-slate-300 mb-1">時段型態</label>
-          <select id="newDutyPeriods" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white">
-            <option value="single">單日</option>
-            <option value="meal">早 / 中 / 晚</option>
+        <div id="slotOptionsBox">
+          <label class="block text-slate-300 mb-1">每組格子數</label>
+          <select id="newBlockCount" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white">
+            <option value="1">1 格</option><option value="2">2 格</option><option value="3" selected>3 格</option>
+            <option value="4">4 格</option><option value="6">6 格</option>
           </select>
         </div>
       </div>
+      <div id="periodOptionsBox">
+        <label class="block text-slate-300 mb-1">分時段</label>
+        <select id="newBlockPeriods" class="w-full bg-[#0d1117] border border-[#30363d] rounded-xl px-2.5 py-2 text-white">
+          <option value="single">單日</option>
+          <option value="meal">早 / 中 / 晚</option>
+        </select>
+      </div>
       <div class="flex justify-end gap-2 pt-1">
-        <button id="cancelAddDutyBtn" class="px-3 py-1.5 rounded-xl bg-[#21262d]">取消</button>
-        <button id="confirmAddDutyBtn" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">加入</button>
+        <button id="cancelAddBlockBtn" class="px-3 py-1.5 rounded-xl bg-[#21262d]">取消</button>
+        <button id="confirmAddBlockBtn" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">加入</button>
       </div>
     </div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'duty_preview_v3_state';
+    const STORAGE_KEY = 'duty_preview_v4_state';
     const FIXED_SHIFTS = ['2402','0204','0406','0608','0810','1012','1214','1416','1618','1820','2022','2224'];
     const ROSTER = [
       { id:'p1', rank:'上尉', name:'王大中', status:'incamp' },
@@ -163,34 +122,37 @@
       { id:'p9', rank:'上兵', name:'蔡承恩', status:'train' },
     ];
 
-    const DEFAULT_DEFS = [
-      { id:'ice', name:'打冰', periods:['單日'], count:1, custom:false },
-      { id:'water', name:'水', periods:['單日'], count:1, custom:false },
-      { id:'logbook', name:'簿冊', periods:['單日'], count:1, custom:false },
-      { id:'monitor', name:'警監', periods:['單日'], count:1, custom:false },
-      { id:'camera', name:'相機', periods:['單日'], count:1, custom:false },
-      { id:'password', name:'口令', periods:['單日'], count:1, custom:false },
-      { id:'flag_up', name:'升旗 (0540/0610)', periods:['單日'], count:3, custom:false },
-      { id:'flag_down', name:'降旗 (1710/1650)', periods:['單日'], count:3, custom:false },
-      { id:'meal', name:'打飯班', periods:['早','中','晚'], count:3, custom:false },
+    const DEFAULT_BLOCKS = [
+      { id:'b_course', type:'text', title:'課表 / 教官 / 備註', placeholder:'例：\n0800-1000 戰術課（教官：林教官 / 教室A）\n1010-1200 射擊預習（教官：陳教官）' },
+      { id:'b_cars', type:'cars', title:'車長 / 駕駛派車表', periods:['早','中','晚'] },
+      { id:'b_shifts', type:'shifts', title:'24 小時制 12 班哨表（2402 起算）' },
+      { id:'b_ice', type:'slots', title:'打冰', periods:['單日'], count:1 },
+      { id:'b_water', type:'slots', title:'水', periods:['單日'], count:1 },
+      { id:'b_log', type:'slots', title:'簿冊', periods:['單日'], count:1 },
+      { id:'b_mon', type:'slots', title:'警監', periods:['單日'], count:1 },
+      { id:'b_cam', type:'slots', title:'相機', periods:['單日'], count:1 },
+      { id:'b_pwd', type:'slots', title:'口令', periods:['單日'], count:1 },
+      { id:'b_up', type:'slots', title:'升旗 (0540/0610)', periods:['單日'], count:3 },
+      { id:'b_down', type:'slots', title:'降旗 (1710/1650)', periods:['單日'], count:3 },
+      { id:'b_meal', type:'slots', title:'打飯班', periods:['早','中','晚'], count:3 },
     ];
 
     let state = {
       role: 'duty',
-      carPeriods: ['早', '中', '晚'],
-      defs: JSON.parse(JSON.stringify(DEFAULT_DEFS)),
+      blocks: JSON.parse(JSON.stringify(DEFAULT_BLOCKS)),
       records: {
         '2026-12-20': {
-          shifts: { '2402': { officer:'p3', leader:'p5' }, '0608': { officer:'p1', leader:'p4' } },
-          cars: { '早': { commander:'p2', driver:'p6' }, '中': { commander:'', driver:'' }, '晚': { commander:'', driver:'' } },
-          extras: { 'ice__單日__0':'p7', 'flag_up__單日__0':'p1', 'meal__早__0':'p3', 'meal__早__1':'p5' }
+          texts: { b_course: '0800-1000 專業課程（教官：張教官）\n1330-1530 體能鑑測' },
+          cars: { b_cars: { '早': { commander:'p2', driver:'p6' }, '中': {}, '晚': {} } },
+          shifts: { b_shifts: { '2402': { officer:'p3', leader:'p5' }, '0608': { officer:'p1', leader:'p4' } } },
+          slots: { b_ice: { '單日__0':'p7' }, b_up: { '單日__0':'p1' }, b_meal: { '早__0':'p3', '早__1':'p5' } }
         }
       }
     };
 
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved && saved.records && Array.isArray(saved.defs)) state = { ...state, ...saved };
+      if (saved && Array.isArray(saved.blocks) && saved.records) state = { ...state, ...saved };
     } catch {}
 
     const saveState = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} };
@@ -201,157 +163,156 @@
     const opts = (people, sel) => `<option value="">-- 未排 --</option>` + people.map(p => `<option value="${p.id}" ${p.id===sel?'selected':''}>${p.rank} ${p.name}${p.status!=='incamp'?' (休/訓)':''}</option>`).join('');
 
     function ensureDay(date) {
-      state.records[date] = state.records[date] || { shifts:{}, cars:{}, extras:{} };
-      state.records[date].shifts = state.records[date].shifts || {};
-      state.records[date].cars = state.records[date].cars || {};
-      state.records[date].extras = state.records[date].extras || {};
-      return state.records[date];
+      const r = state.records[date] || {};
+      r.texts = r.texts || {};
+      r.cars = r.cars || {};
+      r.shifts = r.shifts || {};
+      r.slots = r.slots || {};
+      state.records[date] = r;
+      return r;
     }
 
     function render() {
-      const date = document.getElementById('dutyDate').value || '2026-12-20';
-      const showAll = document.getElementById('showAllToggle').checked;
-      const query = document.getElementById('searchName').value.trim();
+      const date = dutyDate.value || '2026-12-20';
+      const showAll = showAllToggle.checked;
+      const query = searchName.value.trim();
       const people = getPeople(showAll);
       const day = ensureDay(date);
       const hits = [];
 
-      document.getElementById('inCampSummary').textContent = `在營：${ROSTER.filter(p => p.status === 'incamp').length} 人`;
+      inCampSummary.textContent = `在營：${ROSTER.filter(p => p.status === 'incamp').length} 人`;
       document.querySelectorAll('.duty-edit').forEach(b => b.disabled = !canEdit());
-      document.getElementById('roleHint').textContent =
+      roleHint.textContent =
         state.role === 'admin' ? '管理員：完整權限' :
-        state.role === 'duty' ? '值星：僅可編輯勤務表；排假表與系統設定鎖定' : '檢視者：唯讀＋可查姓名';
+        state.role === 'duty' ? '值星：僅可編輯勤務與課表；其餘鎖定' : '檢視者：唯讀＋可查詢';
 
-      // 車長 / 駕駛矩陣
-      document.getElementById('carMatrixBody').innerHTML = state.carPeriods.map((period, pIdx) => {
-        const row = day.cars[period] || { commander:'', driver:'' };
-        const cHit = query && personName(row.commander).includes(query);
-        const dHit = query && personName(row.driver).includes(query);
-        if (cHit) hits.push(`車長(${period})`);
-        if (dHit) hits.push(`駕駛(${period})`);
-        return `
-          <tr class="border-b border-[#21262d]">
-            <td class="py-2 px-2 font-bold text-amber-300">${esc(period)}</td>
-            <td class="py-2 px-1.5"><select ${canEdit()?'':'disabled'} onchange="setCar('${esc(period)}','commander',this.value)" class="w-full bg-[#0d1117] border ${cHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, row.commander)}</select></td>
-            <td class="py-2 px-1.5"><select ${canEdit()?'':'disabled'} onchange="setCar('${esc(period)}','driver',this.value)" class="w-full bg-[#0d1117] border ${dHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, row.driver)}</select></td>
-            <td class="py-2 px-2 text-right whitespace-nowrap">
-              <button ${canEdit() && pIdx>0 ? '' : 'disabled'} onclick="moveCarPeriod(${pIdx},-1)" class="px-1.5 py-0.5 rounded bg-[#21262d] disabled:opacity-30">↑</button>
-              <button ${canEdit() && pIdx<state.carPeriods.length-1 ? '' : 'disabled'} onclick="moveCarPeriod(${pIdx},1)" class="px-1.5 py-0.5 rounded bg-[#21262d] disabled:opacity-30">↓</button>
-              ${state.carPeriods.length > 1 ? `<button ${canEdit()?'':'disabled'} onclick="removeCarPeriod(${pIdx})" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 disabled:opacity-30">×</button>` : ''}
-            </td>
-          </tr>
+      const container = document.getElementById('blocksContainer');
+      container.innerHTML = state.blocks.map((blk, bIdx) => {
+        const moveBtns = `
+          <button ${canEdit() && bIdx>0 ? '' : 'disabled'} onclick="moveBlock(${bIdx},-1)" class="px-2 py-0.5 rounded bg-[#21262d] hover:bg-[#30363d] disabled:opacity-30" title="整格上移">↑</button>
+          <button ${canEdit() && bIdx<state.blocks.length-1 ? '' : 'disabled'} onclick="moveBlock(${bIdx},1)" class="px-2 py-0.5 rounded bg-[#21262d] hover:bg-[#30363d] disabled:opacity-30" title="整格下移">↓</button>
+          <button ${canEdit() ? '' : 'disabled'} onclick="removeBlock('${blk.id}')" class="px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 hover:bg-rose-900 disabled:opacity-30" title="刪除此大格">刪除</button>
         `;
-      }).join('');
 
-      // 常駐 / 升旗降旗 / 打飯班 / 自訂
-      document.getElementById('extraDutiesContainer').innerHTML = state.defs.map((def, idx) => {
-        const periodHtml = def.periods.map(period => {
-          const selects = Array.from({ length: def.count }, (_, sIdx) => {
-            const key = `${def.id}__${period}__${sIdx}`;
-            const val = day.extras[key] || '';
-            const matched = query && personName(val).includes(query);
-            if (matched) hits.push(period === '單日' ? def.name : `${def.name}(${period})`);
-            return `<select ${canEdit()?'':'disabled'} onchange="setExtra('${key}',this.value)" class="bg-[#0d1117] border ${matched?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, val)}</select>`;
+        let bodyHtml = '';
+        if (blk.type === 'text') {
+          const val = day.texts[blk.id] || '';
+          const matched = query && val.includes(query);
+          if (matched) hits.push(`${blk.title}`);
+          bodyHtml = `
+            <textarea ${canEdit()?'':'disabled'} rows="4" oninput="setText('${blk.id}', this.value)"
+              placeholder="${esc(blk.placeholder || '輸入課表、教官、時間或備註...')}"
+              class="w-full bg-[#0d1117] border ${matched?'hit border-emerald-400':'border-[#30363d]'} rounded-xl p-3 text-xs text-white leading-relaxed">${esc(val)}</textarea>
+          `;
+        } else if (blk.type === 'cars') {
+          const periods = blk.periods || ['早','中','晚'];
+          const carRec = day.cars[blk.id] || {};
+          const rows = periods.map((p, pIdx) => {
+            const r = carRec[p] || {};
+            const cHit = query && personName(r.commander).includes(query);
+            const dHit = query && personName(r.driver).includes(query);
+            if (cHit) hits.push(`${blk.title} ${p} 車長`);
+            if (dHit) hits.push(`${blk.title} ${p} 駕駛`);
+            return `
+              <tr class="border-b border-[#21262d]">
+                <td class="py-2 px-2 font-bold text-amber-300 w-24">${esc(p)}</td>
+                <td class="py-1.5 px-1.5"><select ${canEdit()?'':'disabled'} onchange="setCar('${blk.id}','${esc(p)}','commander',this.value)" class="w-full bg-[#0d1117] border ${cHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, r.commander)}</select></td>
+                <td class="py-1.5 px-1.5"><select ${canEdit()?'':'disabled'} onchange="setCar('${blk.id}','${esc(p)}','driver',this.value)" class="w-full bg-[#0d1117] border ${dHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, r.driver)}</select></td>
+                <td class="py-1.5 px-1 text-right whitespace-nowrap">
+                  <button ${canEdit() && pIdx>0?'':'disabled'} onclick="moveCarPeriod('${blk.id}',${pIdx},-1)" class="px-1.5 py-0.5 rounded bg-[#21262d] disabled:opacity-30">↑</button>
+                  <button ${canEdit() && pIdx<periods.length-1?'':'disabled'} onclick="moveCarPeriod('${blk.id}',${pIdx},1)" class="px-1.5 py-0.5 rounded bg-[#21262d] disabled:opacity-30">↓</button>
+                </td>
+              </tr>
+            `;
           }).join('');
-          return `
-            <div class="space-y-1">
-              ${period !== '單日' ? `<div class="text-[11px] text-slate-400 font-bold">${esc(period)}</div>` : ''}
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${selects}</div>
+          bodyHtml = `
+            <div class="flex justify-end mb-2">
+              <button ${canEdit()?'':'disabled'} onclick="addCarPeriod('${blk.id}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-[#21262d] hover:bg-[#30363d] disabled:opacity-30">＋ 加時段</button>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-xs border-collapse"><thead><tr class="text-slate-400 border-b border-[#30363d]"><th class="py-1.5 px-2 text-left">時段</th><th class="py-1.5 px-2 text-left">車長</th><th class="py-1.5 px-2 text-left">駕駛</th><th class="py-1.5 px-2 text-right">序</th></tr></thead><tbody>${rows}</tbody></table></div>
+          `;
+        } else if (blk.type === 'shifts') {
+          const sRec = day.shifts[blk.id] || {};
+          const rows = FIXED_SHIFTS.map(shift => {
+            const slot = sRec[shift] || {};
+            const oHit = query && personName(slot.officer).includes(query);
+            const lHit = query && personName(slot.leader).includes(query);
+            if (oHit) hits.push(`${shift} 安官`);
+            if (lHit) hits.push(`${shift} 哨長`);
+            return `
+              <tr class="border-b border-[#21262d]">
+                <td class="px-3 py-2 font-mono font-bold text-emerald-300 w-24">${shift}</td>
+                <td class="px-2 py-1.5"><select ${canEdit()?'':'disabled'} onchange="setShift('${blk.id}','${shift}','officer',this.value)" class="w-full bg-[#0d1117] border ${oHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, slot.officer)}</select></td>
+                <td class="px-2 py-1.5"><select ${canEdit()?'':'disabled'} onchange="setShift('${blk.id}','${shift}','leader',this.value)" class="w-full bg-[#0d1117] border ${lHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, slot.leader)}</select></td>
+              </tr>
+            `;
+          }).join('');
+          bodyHtml = `<div class="overflow-x-auto"><table class="w-full text-xs border-collapse min-w-[440px]"><thead><tr class="text-slate-400 border-b border-[#30363d]"><th class="px-3 py-1.5 text-left">固定時段</th><th class="px-2 py-1.5 text-left">安官</th><th class="px-2 py-1.5 text-left">哨長</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        } else {
+          const slotRec = day.slots[blk.id] || {};
+          const periods = blk.periods || ['單日'];
+          const count = blk.count || 1;
+          bodyHtml = `
+            <div class="flex items-center justify-end gap-1.5 mb-2">
+              <button ${canEdit() && count>1?'':'disabled'} onclick="changeSlotCount('${blk.id}',-1)" class="px-2 py-0.5 rounded bg-[#21262d] disabled:opacity-30">-</button>
+              <span class="text-[11px] text-slate-400">${count} 格</span>
+              <button ${canEdit()?'':'disabled'} onclick="changeSlotCount('${blk.id}',1)" class="px-2 py-0.5 rounded bg-[#21262d] disabled:opacity-30">+</button>
+            </div>
+            <div class="space-y-2">
+              ${periods.map(p => {
+                const selects = Array.from({ length: count }, (_, idx) => {
+                  const key = `${p}__${idx}`;
+                  const val = slotRec[key] || '';
+                  const matched = query && personName(val).includes(query);
+                  if (matched) hits.push(p === '單日' ? blk.title : `${blk.title}(${p})`);
+                  return `<select ${canEdit()?'':'disabled'} onchange="setSlot('${blk.id}','${key}',this.value)" class="bg-[#0d1117] border ${matched?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, val)}</select>`;
+                }).join('');
+                return `
+                  <div class="space-y-1">
+                    ${p !== '單日' ? `<div class="text-[11px] text-slate-400 font-bold">${esc(p)}</div>` : ''}
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${selects}</div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           `;
-        }).join('');
+        }
 
         return `
-          <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-white truncate">${esc(def.name)}</span>
-              <div class="flex items-center gap-1 shrink-0">
-                <button ${canEdit() && idx>0 ? '' : 'disabled'} onclick="moveDef(${idx},-1)" class="px-1.5 py-0.5 rounded bg-[#21262d] text-slate-200 disabled:opacity-30">↑</button>
-                <button ${canEdit() && idx<state.defs.length-1 ? '' : 'disabled'} onclick="moveDef(${idx},1)" class="px-1.5 py-0.5 rounded bg-[#21262d] text-slate-200 disabled:opacity-30">↓</button>
-                <button ${canEdit() && def.count>1 ? '' : 'disabled'} onclick="changeCount('${def.id}',-1)" class="px-1.5 py-0.5 rounded bg-[#21262d] text-slate-200 disabled:opacity-30" title="刪一格">-</button>
-                <span class="text-[11px] text-slate-400 min-w-[30px] text-center">${def.count}格</span>
-                <button ${canEdit()?'':'disabled'} onclick="changeCount('${def.id}',1)" class="px-1.5 py-0.5 rounded bg-[#21262d] text-slate-200 disabled:opacity-30" title="加一格">+</button>
-                ${def.custom && canEdit() ? `<button onclick="removeDef('${def.id}')" class="text-[11px] text-rose-400 ml-1">刪除</button>` : ''}
-              </div>
+          <section class="glass rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 border-b border-[#30363d] pb-2">
+              <input ${canEdit()?'':'disabled'} value="${esc(blk.title)}" onchange="renameBlock('${blk.id}', this.value)"
+                class="bg-transparent text-sm font-bold text-white focus:outline-none focus:bg-[#0d1117] rounded px-1.5 py-0.5 flex-1 min-w-0" />
+              <div class="flex items-center gap-1 text-xs shrink-0">${moveBtns}</div>
             </div>
-            ${periodHtml}
-          </div>
-        `;
-      }).join('');
-
-      // 固定 24h 12 班（2402 起算）
-      document.getElementById('dutyBody').innerHTML = FIXED_SHIFTS.map(shift => {
-        const slot = day.shifts[shift] || { officer:'', leader:'' };
-        const oHit = query && personName(slot.officer).includes(query);
-        const lHit = query && personName(slot.leader).includes(query);
-        if (oHit) hits.push(`${shift} 安官`);
-        if (lHit) hits.push(`${shift} 哨長`);
-        return `
-          <tr class="border-b border-[#21262d]">
-            <td class="px-3 py-2 font-mono font-bold text-emerald-300 bg-[#0d1117]/60">${shift}</td>
-            <td class="px-3 py-1.5"><select ${canEdit()?'':'disabled'} onchange="setShift('${shift}','officer',this.value)" class="w-full bg-[#0d1117] border ${oHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, slot.officer)}</select></td>
-            <td class="px-3 py-1.5"><select ${canEdit()?'':'disabled'} onchange="setShift('${shift}','leader',this.value)" class="w-full bg-[#0d1117] border ${lHit?'hit border-emerald-400':'border-[#30363d]'} rounded-lg px-2 py-1.5 text-white">${opts(people, slot.leader)}</select></td>
-          </tr>
+            ${bodyHtml}
+          </section>
         `;
       }).join('');
 
       const uniq = [...new Set(hits)];
-      const pBox = document.getElementById('personalResult');
-      if (!query) pBox.textContent = '輸入姓名即可查詢該員當日所有勤務。';
-      else if (uniq.length) pBox.innerHTML = `<span class="font-bold text-white">${esc(query)}</span>（共 ${uniq.length} 筆）：${uniq.map(h => `<span class="inline-block ml-1.5 mb-1 px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold">${esc(h)}</span>`).join('')}`;
-      else pBox.innerHTML = `<span class="font-bold text-white">${esc(query)}</span> 當日無已排勤務。`;
+      if (!query) personalResult.textContent = '輸入姓名或關鍵字可查詢當日勤務與課表。';
+      else if (uniq.length) personalResult.innerHTML = `<span class="font-bold text-white">${esc(query)}</span>（共 ${uniq.length} 筆）：${uniq.map(h => `<span class="inline-block ml-1.5 mb-1 px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold">${esc(h)}</span>`).join('')}`;
+      else personalResult.innerHTML = `<span class="font-bold text-white">${esc(query)}</span> 當日無符合項目。`;
     }
 
-    window.setShift = (shift, field, val) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value); d.shifts[shift] = d.shifts[shift] || {}; d.shifts[shift][field] = val; saveState(); render(); };
-    window.setCar = (period, field, val) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value); d.cars[period] = d.cars[period] || {}; d.cars[period][field] = val; saveState(); render(); };
-    window.setExtra = (key, val) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value); if (!val) delete d.extras[key]; else d.extras[key] = val; saveState(); render(); };
-
-    window.changeCount = (id, delta) => {
+    window.moveBlock = (idx, dir) => {
       if (!canEdit()) return;
-      const def = state.defs.find(x => x.id === id);
-      if (!def) return;
-      const next = Math.min(12, Math.max(1, def.count + delta));
-      if (next < def.count) {
-        Object.values(state.records).forEach(day => {
-          if (!day || !day.extras) return;
-          def.periods.forEach(p => {
-            for (let i = next; i < def.count; i++) delete day.extras[`${def.id}__${p}__${i}`];
-          });
-        });
-      }
-      def.count = next;
+      const t = idx + dir;
+      if (t < 0 || t >= state.blocks.length) return;
+      const [b] = state.blocks.splice(idx, 1);
+      state.blocks.splice(t, 0, b);
       saveState(); render();
     };
-
-    window.moveDef = (idx, dir) => {
-      if (!canEdit()) return;
-      const target = idx + dir;
-      if (target < 0 || target >= state.defs.length) return;
-      const [item] = state.defs.splice(idx, 1);
-      state.defs.splice(target, 0, item);
-      saveState(); render();
-    };
-
-    window.removeDef = (id) => {
-      if (!canEdit()) return;
-      state.defs = state.defs.filter(d => d.id !== id);
-      saveState(); render();
-    };
-
-    window.moveCarPeriod = (idx, dir) => {
-      if (!canEdit()) return;
-      const target = idx + dir;
-      if (target < 0 || target >= state.carPeriods.length) return;
-      const [item] = state.carPeriods.splice(idx, 1);
-      state.carPeriods.splice(target, 0, item);
-      saveState(); render();
-    };
-
-    window.removeCarPeriod = (idx) => {
-      if (!canEdit() || state.carPeriods.length <= 1) return;
-      state.carPeriods.splice(idx, 1);
-      saveState(); render();
-    };
+    window.removeBlock = (id) => { if (!canEdit()) return; state.blocks = state.blocks.filter(b => b.id !== id); saveState(); render(); };
+    window.renameBlock = (id, title) => { if (!canEdit()) return; const b = state.blocks.find(x => x.id === id); if (b && title.trim()) { b.title = title.trim(); saveState(); } };
+    window.setText = (id, val) => { if (!canEdit()) return; ensureDay(dutyDate.value).texts[id] = val; saveState(); };
+    window.setCar = (id, p, f, v) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value).cars; d[id] = d[id] || {}; d[id][p] = d[id][p] || {}; d[id][p][f] = v; saveState(); render(); };
+    window.addCarPeriod = (id) => { if (!canEdit()) return; const p = prompt('輸入時段（例如：夜）'); if (!p || !p.trim()) return; const b = state.blocks.find(x => x.id === id); if (b) { b.periods = b.periods || []; b.periods.push(p.trim()); saveState(); render(); } };
+    window.moveCarPeriod = (id, idx, dir) => { if (!canEdit()) return; const b = state.blocks.find(x => x.id === id); if (!b) return; const t = idx + dir; if (t < 0 || t >= b.periods.length) return; const [x] = b.periods.splice(idx, 1); b.periods.splice(t, 0, x); saveState(); render(); };
+    window.setShift = (id, shift, f, v) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value).shifts; d[id] = d[id] || {}; d[id][shift] = d[id][shift] || {}; d[id][shift][f] = v; saveState(); render(); };
+    window.setSlot = (id, key, v) => { if (!canEdit()) return; const d = ensureDay(dutyDate.value).slots; d[id] = d[id] || {}; if (!v) delete d[id][key]; else d[id][key] = v; saveState(); render(); };
+    window.changeSlotCount = (id, delta) => { if (!canEdit()) return; const b = state.blocks.find(x => x.id === id); if (!b) return; b.count = Math.min(12, Math.max(1, (b.count || 1) + delta)); saveState(); render(); };
 
     document.querySelectorAll('.role-btn').forEach(btn => {
       btn.onclick = () => {
@@ -361,46 +322,52 @@
         saveState(); render();
       };
     });
-
     ['dutyDate','searchName','showAllToggle'].forEach(id => document.getElementById(id).addEventListener('input', render));
-    document.getElementById('clearSearch').onclick = () => { document.getElementById('searchName').value = ''; render(); };
-    document.getElementById('addCarPeriodBtn').onclick = () => {
-      if (!canEdit()) return;
-      const p = prompt('輸入新時段名稱（例如：夜、凌晨）');
-      if (!p || !p.trim()) return;
-      state.carPeriods.push(p.trim());
-      saveState(); render();
-    };
-    document.getElementById('clearDayBtn').onclick = () => { if (!canEdit()) return; state.records[dutyDate.value] = { shifts:{}, cars:{}, extras:{} }; saveState(); render(); };
-    document.getElementById('copyPrevBtn').onclick = () => {
+    clearSearch.onclick = () => { searchName.value = ''; render(); };
+    clearDayBtn.onclick = () => { if (!canEdit()) return; state.records[dutyDate.value] = { texts:{}, cars:{}, shifts:{}, slots:{} }; saveState(); render(); };
+    copyPrevBtn.onclick = () => {
       if (!canEdit()) return;
       const cur = dutyDate.value, dt = new Date(cur + 'T00:00:00'); dt.setDate(dt.getDate() - 1);
       const prev = dt.toISOString().slice(0, 10);
-      if (!state.records[prev]) return alert('前一日沒有勤務資料');
+      if (!state.records[prev]) return alert('前一日沒有資料');
       state.records[cur] = JSON.parse(JSON.stringify(state.records[prev]));
       saveState(); render();
     };
-    document.getElementById('copyTextBtn').onclick = async () => {
+    copyTextBtn.onclick = async () => {
       const date = dutyDate.value, day = ensureDay(date);
-      const lines = [`【${date} 勤務表】`, '■ 車長/駕駛'];
-      state.carPeriods.forEach(p => { const r = day.cars[p] || {}; lines.push(`${p}：車長 ${personName(r.commander)||'-'} / 駕駛 ${personName(r.driver)||'-'}`); });
-      lines.push('■ 12班哨表');
-      FIXED_SHIFTS.forEach(s => { const r = day.shifts[s] || {}; lines.push(`${s}：安 ${personName(r.officer)||'-'} / 哨 ${personName(r.leader)||'-'}`); });
-      try { await navigator.clipboard.writeText(lines.join('\n')); alert('已複製今日文字報表'); } catch { prompt('複製以下內容：', lines.join('\n')); }
+      const lines = [`【${date} 勤務與課表】`];
+      state.blocks.forEach(blk => {
+        lines.push(`■ ${blk.title}`);
+        if (blk.type === 'text') lines.push(day.texts[blk.id] || '-');
+        else if (blk.type === 'cars') (blk.periods||[]).forEach(p => { const r = day.cars[blk.id]?.[p] || {}; lines.push(`${p}：車長 ${personName(r.commander)||'-'} / 駕駛 ${personName(r.driver)||'-'}`); });
+        else if (blk.type === 'shifts') FIXED_SHIFTS.forEach(s => { const r = day.shifts[blk.id]?.[s] || {}; lines.push(`${s}：安 ${personName(r.officer)||'-'} / 哨 ${personName(r.leader)||'-'}`); });
+        else (blk.periods||['單日']).forEach(p => { const names = Array.from({length:blk.count||1}, (_,i)=>personName(day.slots[blk.id]?.[`${p}__${i}`])).filter(Boolean); lines.push(`${p==='單日'?'':p+'：'}${names.join('、')||'-'}`); });
+      });
+      try { await navigator.clipboard.writeText(lines.join('\n')); alert('已複製今日文字報表'); } catch { prompt('複製內容：', lines.join('\n')); }
     };
 
-    const modal = document.getElementById('addDutyModal');
-    document.getElementById('openAddDutyBtn').onclick = () => { if (canEdit()) modal.classList.remove('hidden'); };
-    ['closeAddDutyBtn','cancelAddDutyBtn'].forEach(id => document.getElementById(id).onclick = () => modal.classList.add('hidden'));
-    document.getElementById('confirmAddDutyBtn').onclick = () => {
+    newBlockType.onchange = () => {
+      const isSlots = newBlockType.value === 'slots';
+      slotOptionsBox.classList.toggle('hidden', !isSlots);
+      periodOptionsBox.classList.toggle('hidden', !isSlots);
+    };
+    openAddBlockBtn.onclick = () => { if (canEdit()) addBlockModal.classList.remove('hidden'); };
+    [closeAddBlockBtn, cancelAddBlockBtn].forEach(b => b.onclick = () => addBlockModal.classList.add('hidden'));
+    confirmAddBlockBtn.onclick = () => {
       if (!canEdit()) return;
-      const name = document.getElementById('newDutyName').value.trim();
-      if (!name) return alert('請輸入名稱');
-      const count = Number(document.getElementById('newDutyCount').value) || 1;
-      const periods = document.getElementById('newDutyPeriods').value === 'meal' ? ['早','中','晚'] : ['單日'];
-      state.defs.push({ id:'c_'+Date.now(), name, periods, count, custom:true });
-      document.getElementById('newDutyName').value = '';
-      modal.classList.add('hidden');
+      const title = newBlockTitle.value.trim();
+      if (!title) return alert('請輸入大格標題');
+      const type = newBlockType.value;
+      const blk = { id: 'b_' + Date.now(), type, title };
+      if (type === 'slots') {
+        blk.count = Number(newBlockCount.value) || 1;
+        blk.periods = newBlockPeriods.value === 'meal' ? ['早','中','晚'] : ['單日'];
+      } else if (type === 'cars') {
+        blk.periods = ['早','中','晚'];
+      }
+      state.blocks.push(blk);
+      newBlockTitle.value = '';
+      addBlockModal.classList.add('hidden');
       saveState(); render();
     };
 
