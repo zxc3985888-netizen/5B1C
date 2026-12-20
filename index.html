@@ -1,146 +1,374 @@
+五大一中休假預劃表
+同步中
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>五大一中休假預劃表（雲端即時同步）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>五大一中休假預劃表</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
   <style>
-    :root {
-      --bg: #0f131a;
-      --panel: #171c26;
-      --panel-2: #1f2735;
-      --border: #2e394d;
-      --text: #e8eef7;
-      --muted: #9aa7bd;
-      --accent: #3b82f6;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background-color: #121212;
+      color: #e5e7eb;
+      font-family: "Noto Sans TC", "Inter", sans-serif;
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
     }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      background: rgba(15, 19, 26, 0.94);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
+    .sheet-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .sheet-scroll::-webkit-scrollbar-track { background: #121212; }
+    .sheet-scroll::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+    .grid-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+    .grid-table th, .grid-table td {
+      border-right: 1px solid #2d2d2d;
+      border-bottom: 1px solid #2d2d2d;
+      padding: 0;
+      vertical-align: middle;
     }
-    .title-wrap { display: flex; align-items: center; gap: 10px; }
-    h1 { margin: 0; font-size: 16px; font-weight: 700; }
-    .sync-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
+    .sticky-top { position: sticky; top: 0; z-index: 20; background-color: #1e1e1e; }
+    .sticky-left { position: sticky; left: 0; z-index: 15; }
+    .sticky-corner { position: sticky; top: 0; left: 0; z-index: 30; background-color: #1e1e1e; }
+    .cell-box {
+      width: 46px; height: 26px; display: flex; align-items: center; justify-content: center;
+      padding: 2px; cursor: pointer; user-select: none; touch-action: manipulation;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
-    .dot.ok { background: var(--ok); }
-    .dot.err { background: var(--err); }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button, select, input {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 13px;
+    .pill {
+      width: 100%; height: 100%; border-radius: 9999px; display: flex; align-items: center;
+      justify-content: center; font-size: 11px; font-weight: 700; line-height: 1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px;
     }
-    button { cursor: pointer; font-weight: 600; }
-    button:hover { border-color: var(--accent); }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .table-wrap { overflow: auto; max-height: calc(100vh - 140px); padding: 12px 16px 28px; }
-    table { border-collapse: collapse; width: 100%; min-width: 960px; font-size: 13px; }
-    th, td {
-      border: 1px solid var(--border);
-      padding: 6px 8px;
-      text-align: center;
-      white-space: nowrap;
+    .view-mode .cell-box { cursor: default; }
+    .brush-mode .cell-box:active { transform: scale(0.92); }
+    .summary-label {
+      position: sticky; left: 0; z-index: 25; background-color: #365933; color: #f3f4f6;
+      font-size: 11px; font-weight: 700; text-align: center; padding: 0 6px; height: 23px;
+      border-right: 1px solid #2d2d2d; border-bottom: 1px solid #1f331d;
     }
-    thead th { position: sticky; top: 0; background: var(--panel); z-index: 5; }
-    td.name-col, th.name-col {
-      position: sticky;
-      left: 0;
-      background: var(--panel-2);
-      z-index: 4;
-      text-align: left;
-      min-width: 110px;
-      font-weight: 600;
+    .summary-cell {
+      background-color: #5b8c52; color: #0b140a; font-size: 11px; font-weight: 700;
+      text-align: center; height: 23px; border-right: 1px solid #3c6136; border-bottom: 1px solid #3c6136;
     }
-    thead th.name-col { z-index: 8; }
-    td.cell { cursor: pointer; min-width: 44px; user-select: none; }
-    td.cell:hover { outline: 1px solid var(--accent); }
-    .code-假 { background: rgba(34, 197, 94, 0.22); color: #86efac; }
-    .code-慰 { background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
-    .code-積 { background: rgba(245, 158, 11, 0.25); color: #fcd34d; }
-    .code-勤 { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
-    tfoot td { background: var(--panel); font-weight: 700; }
-    .hint { padding: 0 16px 12px; color: var(--muted); font-size: 12px; }
+    @keyframes fadeUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .toast-item { animation: fadeUp 0.2s ease-out; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body>
-  <header>
-    <div class="title-wrap">
-      <h1>五大一中休假預劃表</h1>
-      <div class="sync-badge" id="syncBadge">
-        <span class="dot" id="syncDot"></span>
-        <span id="syncText">連線中…</span>
+<body class="flex flex-col h-screen bg-[#121212] text-gray-200">
+
+  <header class="bg-[#1e1e1e] border-b border-[#2d2d2d] px-2.5 py-2 flex flex-col gap-2 shrink-0 z-40">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-white tracking-wide truncate">五大一中休假預劃表</h1>
+        <button id="syncStatusBtn" type="button" title="點擊手動重新同步"
+          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border transition shrink-0 bg-[#121212] border-[#3a3a3a] text-gray-300">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="syncText">同步中</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex bg-[#121212] p-0.5 rounded-lg border border-[#3a3a3a]" id="modeSwitcher">
+          <button id="btnViewMode" type="button" class="px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition"><span>👁</span> 檢視</button>
+          <button id="btnSingleMode" type="button" class="px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition"><span>✏️</span> 單格</button>
+          <button id="btnBrushMode" type="button" class="px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition"><span>🖌</span> 畫筆</button>
+        </div>
       </div>
     </div>
-    <div class="toolbar">
-      <select id="monthSelect"></select>
-      <select id="codeSelect">
-        <option value="">空白</option>
-        <option value="假">假（休假）</option>
-        <option value="慰">慰（慰勞假）</option>
-        <option value="積">積（積欠假）</option>
-        <option value="勤">勤（留守/戰備）</option>
-      </select>
-      <button id="addMemberBtn">+ 新增人員</button>
-      <button id="exportJsonBtn">匯出 JSON</button>
-      <button id="importJsonBtn">匯入 JSON</button>
-      <input type="file" id="importFile" accept=".json" hidden />
-      <button class="primary" id="forceSyncBtn">立即同步</button>
+
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <div class="flex items-center bg-[#121212] border border-[#3a3a3a] rounded-lg px-1 py-0.5 shrink-0">
+          <button id="prevMonthBtn" type="button" class="p-1 text-gray-400 hover:text-white active:scale-95" title="上個月">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <input type="month" id="monthPicker" value="2026-12" class="bg-transparent text-xs sm:text-sm font-bold text-white w-[108px] text-center focus:outline-none [color-scheme:dark]" />
+          <button id="nextMonthBtn" type="button" class="p-1 text-gray-400 hover:text-white active:scale-95" title="下個月">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <span id="rocBadge" class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 shrink-0">115年12月</span>
+        <button id="openHolidayBtn" type="button" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[11px] font-bold flex items-center gap-1 shrink-0 transition">
+          <span>🎉</span> 國定假日
+        </button>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="inCampRateHint" class="text-[11px] text-emerald-300 font-semibold">在營率 --%</span>
+        <button id="addSoldierTopBtn" type="button" class="px-2 py-1 rounded-lg bg-emerald-700/60 hover:bg-emerald-600 text-white text-[11px] font-bold">+ 人員</button>
+      </div>
+    </div>
+
+    <div id="brushBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pt-0.5 border-t border-[#2d2d2d]">
+      <div id="brushPalette" class="flex items-center gap-1.5 shrink-0"></div>
+      <div class="h-5 w-px bg-[#3a3a3a] mx-1 shrink-0"></div>
+      <button id="openBatchBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-500 text-black text-xs font-bold flex items-center gap-1 shadow active:scale-95"><span>⚡</span> 指定區間套用</button>
+      <button id="quickCodesBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-[#2d2d2d] hover:bg-[#3f3f46] text-gray-200 border border-[#444] text-xs font-bold flex items-center gap-1 shadow active:scale-95"><span>🎨</span> 改色</button>
     </div>
   </header>
 
-  <div class="hint">
-    點擊格子切換假別（空白 → 假 → 慰 → 積 → 勤 → 空白），或先選上方假別再點格子；變更會自動寫入 Firestore 並同步給所有開啟網頁的人。
+  <main class="flex-1 overflow-hidden relative bg-[#121212]">
+    <section id="tab-schedule" class="h-full w-full flex flex-col">
+      <div id="gridScrollContainer" class="sheet-scroll flex-1 overflow-auto relative view-mode">
+        <table class="grid-table" id="scheduleTable">
+          <thead id="scheduleHead"></thead>
+          <tbody id="scheduleBody"></tbody>
+          <tfoot id="scheduleFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-codes" class="hidden h-full w-full overflow-y-auto sheet-scroll p-3 pb-6">
+      <div class="max-w-3xl mx-auto space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-white">假別代碼與顏色設定</h2>
+            <p class="text-xs text-gray-400">修改名稱、背景色與文字色後將自動同步至雲端與本機快取</p>
+          </div>
+          <button id="addCodeBtn" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow">+ 新增假別</button>
+        </div>
+        <div id="codeListContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </div>
+    </section>
+
+    <section id="tab-export" class="hidden h-full w-full overflow-y-auto sheet-scroll p-3 pb-6">
+      <div class="max-w-xl mx-auto space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-white">雲端同步、匯出與離線備份</h2>
+          <p class="text-xs text-gray-400">文件路徑：<code>schedules/5b1c_main</code>（同時保留本機 localStorage 快取）</p>
+        </div>
+        <div id="cloudUploadBanner" class="hidden bg-amber-950/50 border border-amber-500/60 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div class="text-xs text-amber-200">
+            <div class="font-bold">偵測到雲端尚無資料，但本機有排假紀錄</div>
+            <div class="text-[11px] text-amber-300/80">可一鍵將本機資料推送至雲端讓其他人同步。</div>
+          </div>
+          <button id="bannerPushBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 text-black text-xs font-bold shrink-0">一鍵上傳</button>
+        </div>
+        <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-4 space-y-3">
+          <button id="pushCloudBtn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center gap-2 transition"><span>☁️</span> 手動推送目前資料到雲端 (schedules/5b1c_main)</button>
+          <button id="pullCloudBtn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-sm font-bold flex items-center justify-center gap-2 transition"><span>🔄</span> 手動重新從雲端拉取同步</button>
+          <button id="exportCsvBtn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition"><span>📊</span> 匯出當月 CSV 報表 (可用 Excel 開啟)</button>
+          <button id="exportJsonBtn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-sm font-bold flex items-center justify-center gap-2 transition"><span>💾</span> 下載完整 JSON 備份檔</button>
+          <label class="w-full py-2.5 px-4 rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition">
+            <span>📂</span> 匯入 JSON 備份還原（並同步雲端）
+            <input type="file" id="importJsonInput" accept=".json" class="hidden" />
+          </label>
+          <div class="border-t border-[#2d2d2d] pt-3">
+            <button id="resetDemoBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-red-900/50 hover:bg-red-800 text-red-200 border border-red-700/60 text-xs font-bold transition">重設為 ROC 115年12月 預設範例資料</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bg-[#1a1a1a] border-t border-[#2d2d2d] flex items-center shrink-0 z-40 h-11 overflow-x-auto no-scrollbar">
+    <div class="flex items-center h-full px-1 border-r border-[#2d2d2d]">
+      <div class="w-8 h-8 flex items-center justify-center text-emerald-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </div>
+    </div>
+    <button data-tab="schedule" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">排假表</button>
+    <button data-tab="codes" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">代碼設定</button>
+    <button data-tab="export" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">匯出/備份</button>
+  </nav>
+
+  <!-- Modals -->
+  <div id="singleCellModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-t-2xl sm:rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 id="scTitle" class="text-sm font-bold text-white">單人單格設定</h3>
+          <p id="scSubtitle" class="text-[11px] text-gray-400">請選擇要套用的假別</p>
+        </div>
+        <button onclick="closeModal('singleCellModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-4">
+        <div id="scPalette" class="grid grid-cols-3 gap-2"></div>
+        <div class="mt-3 pt-3 border-t border-[#2d2d2d]">
+          <label class="block text-[11px] font-bold text-gray-300 mb-1.5">自訂選項（可自選底色）</label>
+          <div class="flex gap-2 items-center">
+            <input type="color" id="scCustomBg" value="#64748b" class="w-9 h-8 bg-[#121212] border border-[#3a3a3a] rounded-lg cursor-pointer p-0.5 shrink-0" />
+            <input type="text" id="scCustomInput" maxlength="6" placeholder="如：支援、打靶" class="flex-1 bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+            <button type="button" id="scCustomApplyBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">套用</button>
+          </div>
+        </div>
+      </div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end">
+        <button onclick="closeModal('singleCellModal')" class="px-4 py-1.5 rounded-lg bg-[#2d2d2d] hover:bg-[#3a3a3a] text-gray-200 text-xs font-bold">取消</button>
+      </div>
+    </div>
   </div>
 
-  <div class="table-wrap">
-    <table id="scheduleTable">
-      <thead></thead>
-      <tbody></tbody>
-      <tfoot></tfoot>
-    </table>
+  <div id="personDetailModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-t-2xl sm:rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 id="pdName" class="text-base font-bold text-white">--</h3>
+          <p id="pdSubtitle" class="text-[11px] text-gray-400">個人休假統計摘要</p>
+        </div>
+        <button onclick="closeModal('personDetailModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3" id="pdContent"></div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-between gap-2">
+        <button id="pdEditBtn" type="button" class="flex-1 py-2 rounded-lg bg-[#2d2d2d] hover:bg-[#3a3a3a] text-white text-xs font-bold">編輯額度 / 資料</button>
+        <button onclick="closeModal('personDetailModal')" class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">關閉</button>
+      </div>
+    </div>
   </div>
+
+  <div id="batchModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <h3 class="text-sm font-bold text-amber-400">⚡ 指定區間批次套用</h3>
+        <button onclick="closeModal('batchModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold text-gray-300">選擇人員</label>
+            <div class="flex gap-2 text-xs">
+              <button type="button" id="batchSelectAll" class="text-emerald-400 hover:underline">全選</button>
+              <button type="button" id="batchSelectNone" class="text-gray-400 hover:underline">全不選</button>
+            </div>
+          </div>
+          <div id="batchRosterList" class="max-h-40 overflow-y-auto sheet-scroll grid grid-cols-2 gap-1.5 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">起始日</label>
+            <input type="number" id="batchStart" min="1" max="31" value="1" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">結束日</label>
+            <input type="number" id="batchEnd" min="1" max="31" value="5" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">套用假別</label>
+          <select id="batchCodeSelect" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white"></select>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+          <input type="checkbox" id="batchOnlyWeekend" class="rounded bg-[#121212] border-[#3a3a3a]" />
+          僅套用於週六、週日
+        </label>
+      </div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2">
+        <button onclick="closeModal('batchModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+        <button id="applyBatchBtn" type="button" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold">立即套用</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="soldierModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <h3 id="soldierModalTitle" class="text-sm font-bold text-white">新增人員</h3>
+        <button onclick="closeModal('soldierModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="soldierForm" class="p-4 space-y-3">
+        <input type="hidden" id="editSoldierId" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">階級</label><input type="text" id="sRank" required placeholder="如：上士" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">姓名</label><input type="text" id="sName" required placeholder="姓名" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">本月應休</label><input type="number" id="sEntitled" min="0" max="31" value="10" required class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">初始上月積欠</label><input type="number" id="sPrevOwed" min="-30" max="90" value="0" required class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">年應休慰</label><input type="number" id="sAnnualComfort" min="0" max="60" value="14" required class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">年初/歷史已休慰</label><input type="number" id="sHistComfort" min="0" max="60" value="0" required class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-[#2d2d2d]">
+          <button type="button" id="deleteSoldierBtn" class="hidden px-3 py-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 text-xs font-bold">刪除</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" onclick="closeModal('soldierModal')" class="px-3 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">儲存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="codeModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <h3 id="codeModalTitle" class="text-sm font-bold text-white">新增假別代碼</h3>
+        <button onclick="closeModal('codeModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="codeForm" class="p-4 space-y-3">
+        <input type="hidden" id="editCodeKey" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">簡短顯示 (2-4字)</label><input type="text" id="cLabel" required maxlength="4" placeholder="如：休.例假" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" /></div>
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">統計類別</label>
+            <select id="cCategory" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white">
+              <option value="leave">休/例假</option><option value="comfort">慰/補假</option><option value="duty_stay">留守</option>
+              <option value="duty_guard">值星/衛哨</option><option value="other_leave">受訓/公假</option><option value="incamp">在營</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">膠囊背景色</label><input type="color" id="cBg" value="#a78bfa" class="w-full h-9 bg-[#121212] border border-[#3a3a3a] rounded-lg cursor-pointer p-0.5" /></div>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">文字顏色</label><input type="color" id="cText" value="#1e1b4b" class="w-full h-9 bg-[#121212] border border-[#3a3a3a] rounded-lg cursor-pointer p-0.5" /></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="cIsComfort" class="rounded bg-[#121212] border-[#3a3a3a]" />
+          <label for="cIsComfort" class="text-xs text-gray-300">平日排定時計入「年已休慰 +1」</label>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-[#2d2d2d]">
+          <button type="button" id="deleteCodeBtn" class="hidden px-3 py-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 text-xs font-bold">刪除</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" onclick="closeModal('codeModal')" class="px-3 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold">儲存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="holidayModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-amber-400">🎉 當月國定假日設定</h3>
+          <p id="holidaySubtitle" class="text-[11px] text-gray-400">點選日期設為國定假日</p>
+        </div>
+        <button onclick="closeModal('holidayModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div id="holidayGrid" class="grid grid-cols-7 gap-1.5"></div>
+        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer pt-2 border-t border-[#2d2d2d]">
+          <input type="checkbox" id="holidayAutoFill" checked class="rounded bg-[#121212] border-[#3a3a3a]" />
+          儲存時將選取的國定假日自動設為全單位「休.例假」
+        </label>
+      </div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2">
+        <button onclick="closeModal('holidayModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+        <button id="saveHolidaysBtn" type="button" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed bottom-14 right-3 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-    import {
-      getFirestore,
-      doc,
-      onSnapshot,
-      setDoc,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyBSytbe1mRaavE5_-dEPslM3Ui4Z7KVL4E",
@@ -152,223 +380,567 @@
       measurementId: "G-HNX7ETQRJZ"
     };
 
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const docRef = doc(db, "schedules", "5b1c_main");
-    const LOCAL_KEY = "b1c_leave_schedule_cache_v1";
-    const CODES = ["", "假", "慰", "積", "勤"];
+    const STORAGE_KEY = 'roc_army_5b1c_sheet_v1';
+    const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+    const DOC_REF_PATH = ['schedules', '5b1c_main'];
 
-    const DEFAULT_STATE = {
-      month: "2027-01",
-      members: ["人員 01", "人員 02", "人員 03", "人員 04", "人員 05"],
-      cells: {}
-    };
+    const DEFAULT_CODES = [
+      { id: 'rest',     label: '休.例假', bg: '#b39ddb', text: '#1a102b', category: 'leave',       isComfort: false },
+      { id: 'comfort',  label: '慰勞',    bg: '#38bdf8', text: '#082f49', category: 'comfort',     isComfort: true  },
+      { id: 'comp',     label: '補假',    bg: '#2dd4bf', text: '#042f2e', category: 'comfort',     isComfort: false },
+      { id: 'train',    label: '受訓',    bg: '#fb923c', text: '#431407', category: 'other_leave', isComfort: false },
+      { id: 'stay',     label: '留守',    bg: '#86efac', text: '#052e16', category: 'duty_stay',   isComfort: false },
+      { id: 'guard',    label: '值星官',  bg: '#ef4444', text: '#ffffff', category: 'duty_guard',  isComfort: false },
+      { id: 'duty_sgt', label: '值星班',  bg: '#f59e0b', text: '#451a03', category: 'duty_guard',  isComfort: false },
+    ];
 
-    let state = loadLocal() || structuredClone(DEFAULT_STATE);
-    let suppressSnapshot = false;
-
-    const syncDot = document.getElementById("syncDot");
-    const syncText = document.getElementById("syncText");
-    const monthSelect = document.getElementById("monthSelect");
-    const codeSelect = document.getElementById("codeSelect");
-    const thead = document.querySelector("#scheduleTable thead");
-    const tbody = document.querySelector("#scheduleTable tbody");
-    const tfoot = document.querySelector("#scheduleTable tfoot");
-
-    function setSyncStatus(mode, text) {
-      syncDot.className = "dot" + (mode === "ok" ? " ok" : mode === "err" ? " err" : "");
-      syncText.textContent = text;
+    function getRankColor(rank) {
+      if (['上尉', '中尉', '少尉', '少校', '中校'].some(r => rank.includes(r))) return { bg: '#b91c1c', text: '#fef2f2' };
+      if (rank.includes('士官長')) return { bg: '#334155', text: '#f1f5f9' };
+      if (rank.includes('上士')) return { bg: '#15803d', text: '#f0fdf4' };
+      if (rank.includes('中士')) return { bg: '#ca8a04', text: '#fefce8' };
+      if (rank.includes('下士')) return { bg: '#16a34a', text: '#052e16' };
+      return { bg: '#ea580c', text: '#fff7ed' };
     }
 
-    function loadLocal() {
-      try {
-        const raw = localStorage.getItem(LOCAL_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
-    }
-
-    function saveLocal() {
-      try {
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-      } catch {}
-    }
-
-    function initMonthOptions() {
-      const months = [
-        "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06",
-        "2027-07", "2027-08", "2027-09", "2027-10", "2027-11", "2027-12"
+    function createDemoState() {
+      const soldiers = [
+        { id: 'p01', rank: '上尉',   name: '王大中', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p02', rank: '少尉',   name: '劉致瑋', entitled: 10, prevOwed: 1, annualComfort: 7,  histComfort: 0 },
+        { id: 'p03', rank: '中尉',   name: '李俊豪', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p04', rank: '士官長', name: '賴柏宇', entitled: 10, prevOwed: 0, annualComfort: 21, histComfort: 0 },
+        { id: 'p05', rank: '士官長', name: '張大中', entitled: 10, prevOwed: 2, annualComfort: 21, histComfort: 0 },
+        { id: 'p06', rank: '士官長', name: '李世昌', entitled: 10, prevOwed: 0, annualComfort: 21, histComfort: 0 },
+        { id: 'p07', rank: '上士',   name: '黃偉銘', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p08', rank: '上士',   name: '林俊凱', entitled: 10, prevOwed: 1, annualComfort: 14, histComfort: 0 },
+        { id: 'p09', rank: '上士',   name: '劉育愷', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p10', rank: '中士',   name: '楊文豪', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p11', rank: '中士',   name: '黃譯民', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p12', rank: '中士',   name: '彭展坤', entitled: 10, prevOwed: 2, annualComfort: 14, histComfort: 0 },
+        { id: 'p13', rank: '中士',   name: '陳右得', entitled: 10, prevOwed: 0, annualComfort: 14, histComfort: 0 },
+        { id: 'p14', rank: '下士',   name: '余忠霖', entitled: 10, prevOwed: 0, annualComfort: 7,  histComfort: 0 },
+        { id: 'p15', rank: '下士',   name: '陳書行', entitled: 10, prevOwed: 1, annualComfort: 7,  histComfort: 0 },
+        { id: 'p16', rank: '下士',   name: '劉銘浩', entitled: 10, prevOwed: 0, annualComfort: 7,  histComfort: 0 },
+        { id: 'p17', rank: '上兵',   name: '蔡承恩', entitled: 10, prevOwed: 0, annualComfort: 7,  histComfort: 0 },
+        { id: 'p18', rank: '上兵',   name: '許哲銘', entitled: 10, prevOwed: 0, annualComfort: 0,  histComfort: 0 },
+        { id: 'p19', rank: '一兵',   name: '鄭宇翔', entitled: 10, prevOwed: 1, annualComfort: 0,  histComfort: 0 },
+        { id: 'p20', rank: '二兵',   name: '江秉杰', entitled: 10, prevOwed: 0, annualComfort: 0,  histComfort: 0 },
       ];
-      monthSelect.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join("");
-      monthSelect.value = months.includes(state.month) ? state.month : "2027-01";
-    }
-
-    function daysInMonth(ym) {
-      const [y, m] = ym.split("-").map(Number);
-      return new Date(y, m, 0).getDate();
-    }
-
-    function render() {
-      const ym = monthSelect.value;
-      const days = daysInMonth(ym);
-      const members = Array.isArray(state.members) && state.members.length ? state.members : DEFAULT_STATE.members;
-      const cells = state.cells || {};
-
-      let headHtml = `<tr><th class="name-col">人員 \\ 日期</th>`;
-      for (let d = 1; d <= days; d++) {
-        const dayStr = String(d).padStart(2, "0");
-        const dow = new Date(`${ym}-${dayStr}T00:00:00`).getDay();
-        const dowLabel = ["日", "一", "二", "三", "四", "五", "六"][dow];
-        headHtml += `<th>${d}<br><span style="color:var(--muted);font-weight:400">${dowLabel}</span></th>`;
-      }
-      headHtml += `<th>假</th><th>慰</th><th>積</th></tr>`;
-      thead.innerHTML = headHtml;
-
-      const dayLeaveCount = Array(days + 1).fill(0);
-      const dayDutyCount = Array(days + 1).fill(0);
-
-      let bodyHtml = "";
-      for (const name of members) {
-        let c假 = 0, c慰 = 0, c積 = 0;
-        bodyHtml += `<tr><td class="name-col">${escapeHtml(name)}</td>`;
-        for (let d = 1; d <= days; d++) {
-          const key = `${ym}|${name}|${d}`;
-          const val = cells[key] || "";
-          if (val === "假") { c假++; dayLeaveCount[d]++; }
-          else if (val === "慰") { c慰++; dayLeaveCount[d]++; }
-          else if (val === "積") { c積++; dayLeaveCount[d]++; }
-          else if (val === "勤") { dayDutyCount[d]++; }
-          bodyHtml += `<td class="cell ${val ? "code-" + val : ""}" data-key="${escapeAttr(key)}">${val}</td>`;
+      const dec = {};
+      soldiers.forEach((s, i) => {
+        const row = {};
+        for (let d = 1; d <= 31; d++) {
+          const wd = new Date(2026, 11, d).getDay();
+          if (wd === 0 || wd === 6) {
+            row[d] = ((i + Math.floor(d / 7)) % 5 === 0) ? 'stay' : ((i + Math.floor(d / 7)) % 7 === 0) ? 'guard' : 'rest';
+          } else {
+            if ((i + d) % 19 === 0) row[d] = 'comfort';
+            else if ((i + d) % 23 === 0) row[d] = 'train';
+            else if ((i * 2 + d) % 29 === 0) row[d] = 'comp';
+            else if ((i + d) % 11 === 0) row[d] = 'guard';
+            else if (d % 4 === 0 && i % 3 === 0) row[d] = 'stay';
+          }
         }
-        bodyHtml += `<td>${c假}</td><td>${c慰}</td><td>${c積}</td></tr>`;
-      }
-      tbody.innerHTML = bodyHtml;
-
-      let footLeave = `<tr><td class="name-col">當日休假合計</td>`;
-      let footDuty = `<tr><td class="name-col">當日留守/勤</td>`;
-      let footRemain = `<tr><td class="name-col">在營估算</td>`;
-      for (let d = 1; d <= days; d++) {
-        footLeave += `<td>${dayLeaveCount[d]}</td>`;
-        footDuty += `<td>${dayDutyCount[d]}</td>`;
-        footRemain += `<td>${Math.max(0, members.length - dayLeaveCount[d])}</td>`;
-      }
-      footLeave += `<td colspan="3">-</td></tr>`;
-      footDuty += `<td colspan="3">-</td></tr>`;
-      footRemain += `<td colspan="3">-</td></tr>`;
-      tfoot.innerHTML = footLeave + footDuty + footRemain;
+        dec[s.id] = row;
+      });
+      return {
+        currentMonth: '2026-12', mode: 'view', activeTab: 'schedule', activeBrush: 'rest',
+        codes: JSON.parse(JSON.stringify(DEFAULT_CODES)), soldiers,
+        holidays: { '2026-12': [25] }, adjustments: {}, records: { '2026-12': dec }, updatedAt: 0
+      };
     }
 
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-    }
-    function escapeAttr(s) {
-      return escapeHtml(s).replace(/`/g, "&#96;");
+    let state = createDemoState(), hasLocalCache = false, isPointerDown = false, isApplyingRemote = false, pushTimer = null, unsubscribeSnapshot = null;
+    let db = null, scheduleDocRef = null;
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      scheduleDocRef = doc(db, DOC_REF_PATH[0], DOC_REF_PATH[1]);
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('error', '設定錯誤');
     }
 
-    async function pushCloud() {
-      saveLocal();
-      setSyncStatus("warn", "同步中…");
-      suppressSnapshot = true;
+    function setSyncStatus(status, label) {
+      const dot = document.getElementById('syncDot'), text = document.getElementById('syncText');
+      if (!dot || !text) return;
+      text.textContent = label;
+      dot.className = 'w-2 h-2 rounded-full ' + (status === 'live' ? 'bg-emerald-400 animate-pulse' : status === 'syncing' ? 'bg-amber-400 animate-ping' : status === 'offline' ? 'bg-sky-400' : 'bg-rose-500');
+    }
+
+    function sanitizePayload(src) {
+      return {
+        currentMonth: src.currentMonth || '2026-12', activeBrush: src.activeBrush || 'rest',
+        codes: Array.isArray(src.codes) ? src.codes : DEFAULT_CODES, soldiers: Array.isArray(src.soldiers) ? src.soldiers : [],
+        holidays: src.holidays || {}, adjustments: src.adjustments || {}, records: src.records || {}, updatedAt: Date.now()
+      };
+    }
+
+    function loadLocalState() {
       try {
-        await setDoc(docRef, {
-          month: state.month,
-          members: state.members,
-          cells: state.cells,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        setSyncStatus("ok", "已同步雲端");
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.soldiers) && Array.isArray(parsed.codes)) {
+            hasLocalCache = true;
+            state = { ...createDemoState(), ...parsed, records: parsed.records || {}, holidays: parsed.holidays || {}, adjustments: parsed.adjustments || {}, mode: parsed.mode || 'view', activeTab: parsed.activeTab || 'schedule' };
+            return;
+          }
+        }
+      } catch {}
+      hasLocalCache = false;
+      state = createDemoState();
+    }
+
+    function saveLocalState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); hasLocalCache = true; } catch {}
+    }
+
+    async function pushToCloud(showMsg = false) {
+      if (!scheduleDocRef) return;
+      setSyncStatus('syncing', '同步中');
+      try {
+        const payload = sanitizePayload(state);
+        state.updatedAt = payload.updatedAt;
+        saveLocalState();
+        await setDoc(scheduleDocRef, { ...payload, serverUpdatedAt: serverTimestamp() }, { merge: true });
+        document.getElementById('cloudUploadBanner')?.classList.add('hidden');
+        setSyncStatus('live', '已連線即時同步');
+        if (showMsg) showToast('已推送至雲端 (schedules/5b1c_main)');
       } catch (err) {
         console.error(err);
-        setSyncStatus("err", "同步失敗（檢查規則）");
-      } finally {
-        setTimeout(() => { suppressSnapshot = false; }, 350);
+        setSyncStatus('error', '同步失敗');
+        if (showMsg) showToast('雲端寫入失敗，請檢查 Firestore 規則', true);
       }
     }
 
-    tbody.addEventListener("click", async (e) => {
-      const td = e.target.closest("td.cell");
-      if (!td) return;
-      const key = td.dataset.key;
-      const picked = codeSelect.value;
-      const current = state.cells[key] || "";
-      const next = picked ? (current === picked ? "" : picked) : CODES[(CODES.indexOf(current) + 1) % CODES.length];
-      if (next) state.cells[key] = next;
-      else delete state.cells[key];
-      render();
-      await pushCloud();
-    });
+    function scheduleCloudPush() {
+      saveLocalState();
+      if (isApplyingRemote) return;
+      if (pushTimer) clearTimeout(pushTimer);
+      setSyncStatus('syncing', '同步中');
+      pushTimer = setTimeout(() => pushToCloud(false), 350);
+    }
 
-    monthSelect.addEventListener("change", async () => {
-      state.month = monthSelect.value;
-      render();
-      await pushCloud();
-    });
-
-    document.getElementById("addMemberBtn").addEventListener("click", async () => {
-      const name = prompt("輸入新人員名稱：");
-      if (!name || !name.trim()) return;
-      state.members.push(name.trim());
-      render();
-      await pushCloud();
-    });
-
-    document.getElementById("forceSyncBtn").addEventListener("click", pushCloud);
-
-    document.getElementById("exportJsonBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `schedule-${state.month}.json`;
-      a.click();
-    });
-
-    const importFile = document.getElementById("importFile");
-    document.getElementById("importJsonBtn").addEventListener("click", () => importFile.click());
-    importFile.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+    async function pullFromCloudOnce(showMsg = false) {
+      if (!scheduleDocRef) return;
+      setSyncStatus('syncing', '同步中');
       try {
-        const parsed = JSON.parse(await file.text());
-        if (parsed && Array.isArray(parsed.members) && typeof parsed.cells === "object") {
-          state = {
-            month: parsed.month || state.month,
-            members: parsed.members,
-            cells: parsed.cells
-          };
-          initMonthOptions();
-          render();
-          await pushCloud();
+        const snap = await getDoc(scheduleDocRef);
+        if (snap.exists()) {
+          applyRemoteData(snap.data());
+          setSyncStatus('live', '已連線即時同步');
+          if (showMsg) showToast('已從雲端重新同步');
+        } else {
+          setSyncStatus('live', '雲端待初始化');
+          if (hasLocalCache) document.getElementById('cloudUploadBanner')?.classList.remove('hidden');
+          if (showMsg) showToast('雲端尚無資料，可點選一鍵上傳');
         }
       } catch {
-        alert("JSON 格式無效");
+        setSyncStatus('offline', '離線快取');
+        if (showMsg) showToast('無法連線雲端，目前顯示離線快取', true);
       }
-      importFile.value = "";
-    });
+    }
 
-    initMonthOptions();
-    render();
+    function applyRemoteData(remote) {
+      if (!remote || !Array.isArray(remote.soldiers)) return;
+      isApplyingRemote = true;
+      state = {
+        ...state, currentMonth: remote.currentMonth || state.currentMonth, activeBrush: remote.activeBrush || state.activeBrush,
+        codes: Array.isArray(remote.codes) && remote.codes.length ? remote.codes : state.codes, soldiers: remote.soldiers,
+        holidays: remote.holidays || {}, adjustments: remote.adjustments || {}, records: remote.records || {}, updatedAt: remote.updatedAt || Date.now()
+      };
+      saveLocalState();
+      document.getElementById('cloudUploadBanner')?.classList.add('hidden');
+      renderAll();
+      setTimeout(() => { isApplyingRemote = false; }, 120);
+    }
 
-    onSnapshot(docRef, (snap) => {
-      if (suppressSnapshot) return;
-      if (snap.exists()) {
-        const data = snap.data();
-        state = {
-          month: data.month || state.month,
-          members: Array.isArray(data.members) && data.members.length ? data.members : state.members,
-          cells: data.cells && typeof data.cells === "object" ? data.cells : {}
-        };
-        saveLocal();
-        initMonthOptions();
-        render();
-        setSyncStatus("ok", "即時連線中");
+    function startRealtimeListener() {
+      if (!scheduleDocRef) return;
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      setSyncStatus('syncing', '同步中');
+      unsubscribeSnapshot = onSnapshot(scheduleDocRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (!isPointerDown && (!data.updatedAt || data.updatedAt !== state.updatedAt)) applyRemoteData(data);
+          setSyncStatus('live', '已連線即時同步');
+        } else {
+          setSyncStatus('live', '雲端待初始化');
+          if (hasLocalCache) document.getElementById('cloudUploadBanner')?.classList.remove('hidden');
+        }
+      }, () => setSyncStatus('offline', '離線快取'));
+    }
+
+    function getMonthMeta(ym) {
+      const [y, m] = ym.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const hSet = new Set((state.holidays?.[ym]) || []);
+      const days = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const wd = new Date(y, m - 1, d).getDay();
+        days.push({ day: d, weekday: WEEKDAYS[wd], isWeekend: wd === 0 || wd === 6, isHoliday: hSet.has(d) });
+      }
+      return { year: y, month: m, rocYear: y - 1911, daysInMonth, days };
+    }
+
+    function getCodeObj(id) {
+      if (!id) return null;
+      const c = state.codes.find(x => x.id === id);
+      if (c) return c;
+      if (id.startsWith('custom:')) {
+        const [label, bgRaw] = id.slice(7).split('|');
+        const bg = /^#[0-9a-fA-F]{6}$/.test(bgRaw || '') ? bgRaw : '#64748b';
+        const lum = (0.299 * parseInt(bg.slice(1,3),16) + 0.587 * parseInt(bg.slice(3,5),16) + 0.114 * parseInt(bg.slice(5,7),16)) / 255;
+        return { id, label, bg, text: lum > 0.55 ? '#0f172a' : '#f8fafc', category: 'other_leave', isComfort: false };
+      }
+      return null;
+    }
+
+    function getMonthDelta(s, ym) {
+      const meta = getMonthMeta(ym);
+      const rec = state.records?.[ym]?.[s.id] || {};
+      let holidayDutyPlus = 0, weekdayCompMinus = 0, comfortMonth = 0;
+      meta.days.forEach(d => {
+        const c = getCodeObj(rec[d.day] || '');
+        if (!c) return;
+        const isOffDay = d.isWeekend || d.isHoliday;
+        if (isOffDay && ['guard', 'duty_sgt', 'stay'].includes(c.id)) holidayDutyPlus++;
+        if (!isOffDay && c.id === 'comp') weekdayCompMinus++;
+        if (!isOffDay && c.isComfort) comfortMonth++;
+      });
+      const adj = typeof state.adjustments?.[ym]?.[s.id] === 'number' ? state.adjustments[ym][s.id] : 0;
+      return { holidayDutyPlus, weekdayCompMinus, comfortMonth, adj };
+    }
+
+    function calcSoldierStats(s, targetYm = state.currentMonth, depth = 0) {
+      const [y, m] = targetYm.split('-').map(Number);
+      const prevDt = new Date(y, m - 2, 1);
+      const prevYm = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}`;
+      let prevOwed = Number(s.prevOwed) || 0;
+      if (depth < 24 && state.records?.[prevYm]) prevOwed = calcSoldierStats(s, prevYm, depth + 1).owed;
+      const delta = getMonthDelta(s, targetYm);
+      const owed = prevOwed + delta.holidayDutyPlus - delta.weekdayCompMinus + delta.adj;
+      const yearPrefix = `${targetYm.slice(0, 4)}-`;
+      let yrComfortFromRecords = 0;
+      Object.keys(state.records || {}).forEach(k => { if (k.startsWith(yearPrefix)) yrComfortFromRecords += getMonthDelta(s, k).comfortMonth; });
+      const yrComfortUsed = (Number(s.histComfort) || 0) + yrComfortFromRecords;
+      return { prevOwed, adj: delta.adj, owed, yrComfortUsed, yrComfortRemain: (Number(s.annualComfort) || 0) - yrComfortUsed };
+    }
+
+    function getMonthRec() {
+      if (!state.records[state.currentMonth]) {
+        state.records[state.currentMonth] = {};
+        const meta = getMonthMeta(state.currentMonth);
+        state.soldiers.forEach(s => {
+          const row = {};
+          meta.days.forEach(d => { if (d.isWeekend || d.isHoliday) row[d.day] = 'rest'; });
+          state.records[state.currentMonth][s.id] = row;
+        });
+      }
+      return state.records[state.currentMonth];
+    }
+
+    const getCell = (sid, day) => getMonthRec()[sid]?.[day] || '';
+    const setCell = (sid, day, codeId) => {
+      const r = getMonthRec();
+      if (!r[sid]) r[sid] = {};
+      if (!codeId) delete r[sid][day]; else r[sid][day] = codeId;
+    };
+
+    function showToast(msg, isError = false) {
+      const c = document.getElementById('toastContainer'), el = document.createElement('div');
+      el.className = `toast-item px-3.5 py-2 rounded-xl text-xs font-bold shadow-lg border ${isError ? 'bg-red-900 border-red-600 text-red-100' : 'bg-[#262626] border-emerald-600/70 text-emerald-200'}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2000);
+    }
+
+    const escapeHtml = (str) => String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+    window.openModal = (id) => document.getElementById(id).classList.remove('hidden');
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+    function renderAll() {
+      const meta = getMonthMeta(state.currentMonth);
+      document.getElementById('monthPicker').value = state.currentMonth;
+      document.getElementById('rocBadge').textContent = `${meta.rocYear}年${meta.month}月`;
+      const firstTab = document.querySelector('[data-tab="schedule"]');
+      if (firstTab) firstTab.textContent = `${meta.month}月排假表`;
+      renderModeUI(); renderTabs(); renderBrushPalette(); renderGrid(meta); renderCodesTab();
+    }
+
+    function renderModeUI() {
+      const btnView = document.getElementById('btnViewMode'), btnSingle = document.getElementById('btnSingleMode'), btnBrush = document.getElementById('btnBrushMode');
+      const brushBar = document.getElementById('brushBar'), container = document.getElementById('gridScrollContainer');
+      const off = 'px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition text-gray-400 hover:text-white';
+      btnView.className = off; btnSingle.className = off; btnBrush.className = off;
+      if (state.mode === 'brush') {
+        btnBrush.className = 'px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition bg-amber-500 text-black shadow';
+        brushBar.classList.toggle('hidden', state.activeTab !== 'schedule');
+        container.classList.remove('view-mode'); container.classList.add('brush-mode');
+      } else if (state.mode === 'single') {
+        btnSingle.className = 'px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition bg-sky-600 text-white shadow';
+        brushBar.classList.add('hidden'); container.classList.remove('view-mode', 'brush-mode');
       } else {
-        setSyncStatus("warn", "尚未建立雲端文件，改一格即建立");
+        btnView.className = 'px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition bg-emerald-600 text-white shadow';
+        brushBar.classList.add('hidden'); container.classList.remove('brush-mode'); container.classList.add('view-mode');
       }
-    }, (err) => {
-      console.error(err);
-      setSyncStatus("err", "連線被拒（確認規則）");
-    });
+    }
+
+    function renderTabs() {
+      ['schedule', 'codes', 'export'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', state.activeTab !== t);
+        document.querySelector(`.sheet-tab[data-tab="${t}"]`).className = state.activeTab === t
+          ? 'sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center bg-[#2d2d2d] text-emerald-400 border-t-2 border-t-emerald-500'
+          : 'sheet-tab h-full px-4 text-xs font-medium whitespace-nowrap border-r border-[#2d2d2d] flex items-center text-gray-400 hover:text-white';
+      });
+      document.getElementById('brushBar').classList.toggle('hidden', !(state.mode === 'brush' && state.activeTab === 'schedule'));
+    }
+
+    function renderBrushPalette() {
+      const wrap = document.getElementById('brushPalette');
+      wrap.innerHTML = '';
+      state.codes.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition border ${state.activeBrush === c.id ? 'ring-2 ring-white scale-105 border-white shadow' : 'border-transparent opacity-85'}`;
+        btn.style.backgroundColor = c.bg; btn.style.color = c.text; btn.textContent = c.label;
+        btn.onclick = () => { state.activeBrush = c.id; scheduleCloudPush(); renderBrushPalette(); };
+        wrap.appendChild(btn);
+      });
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = `px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition border ${state.activeBrush === '' ? 'bg-gray-200 text-black ring-2 ring-white scale-105 border-white' : 'bg-[#2d2d2d] text-gray-300 border-[#444]'}`;
+      clearBtn.textContent = '清除(在營)';
+      clearBtn.onclick = () => { state.activeBrush = ''; scheduleCloudPush(); renderBrushPalette(); };
+      wrap.appendChild(clearBtn);
+    }
+
+    function renderGrid(meta) {
+      const thead = document.getElementById('scheduleHead'), tbody = document.getElementById('scheduleBody'), tfoot = document.getElementById('scheduleFoot');
+      let h = `<tr><th class="sticky-corner px-1.5 py-1.5 text-center text-[11px] text-gray-300 font-bold" style="width:94px;min-width:94px;max-width:94px;"><div class="text-[10px] text-gray-500">日期</div><div>階級姓名</div></th>`;
+      meta.days.forEach(d => {
+        const cls = d.isHoliday ? 'text-amber-300 bg-[#3a2a10]' : d.isWeekend ? 'text-rose-400 bg-[#2a1717]' : 'text-gray-200 bg-[#1e1e1e]';
+        h += `<th class="sticky-top ${cls} text-center py-1" style="width:46px;min-width:46px;"><div class="text-[11px] font-bold leading-tight">${d.day}</div><div class="text-[9px] opacity-90 leading-tight">${d.isHoliday ? '國' : d.weekday}</div></th>`;
+      });
+      thead.innerHTML = h + '</tr>';
+
+      const dailyInCamp = Array(meta.daysInMonth + 1).fill(0), dailyLeave = Array(meta.daysInMonth + 1).fill(0), dailyTrain = Array(meta.daysInMonth + 1).fill(0);
+      tbody.innerHTML = state.soldiers.map(s => {
+        const rc = getRankColor(s.rank);
+        let row = `<tr><td class="sticky-left px-1.5 text-[11px] font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" style="width:94px;min-width:94px;max-width:94px;height:26px;background:${rc.bg};color:${rc.text};" onclick="window.onNameClick('${s.id}')" title="${escapeHtml(s.rank + s.name)}">${escapeHtml(s.rank)}${escapeHtml(s.name)}</td>`;
+        meta.days.forEach(d => {
+          const c = getCodeObj(getCell(s.id, d.day));
+          if (!c || ['incamp','duty_stay','duty_guard'].includes(c.category)) dailyInCamp[d.day]++;
+          else if (['leave','comfort'].includes(c.category)) dailyLeave[d.day]++;
+          else if (c.id === 'train') dailyTrain[d.day]++;
+          const pillHtml = c ? `<div class="pill" style="background:${c.bg};color:${c.text};">${escapeHtml(c.label)}</div>` : `<div class="pill text-[10px] text-gray-600/60">·</div>`;
+          row += `<td class="${d.isHoliday ? 'bg-[#1f1a0f]' : d.isWeekend ? 'bg-[#171212]' : 'bg-[#121212]'}"><div class="cell-box" data-sid="${s.id}" data-day="${d.day}">${pillHtml}</div></td>`;
+        });
+        return row + '</tr>';
+      }).join('');
+
+      let minRate = 100;
+      if (state.soldiers.length) meta.days.forEach(d => { const r = Math.round((dailyInCamp[d.day] / state.soldiers.length) * 100); if (r < minRate) minRate = r; });
+      document.getElementById('inCampRateHint').textContent = `最低在營率 ${minRate}%`;
+
+      tbody.querySelectorAll('.cell-box').forEach(box => {
+        box.addEventListener('pointerdown', () => { if (state.mode === 'brush') { isPointerDown = true; paintBox(box); } });
+        box.addEventListener('pointerenter', () => { if (state.mode === 'brush' && isPointerDown) paintBox(box); });
+        box.addEventListener('click', () => { if (state.mode === 'single') openSingleCellModal(box.dataset.sid, Number(box.dataset.day)); });
+      });
+
+      const makeFoot = (label, arr) => `<tr><td class="summary-label">${label}</td>` + meta.days.map(d => `<td class="summary-cell">${arr[d.day]}</td>`).join('') + '</tr>';
+      tfoot.innerHTML = makeFoot('在營人數', dailyInCamp) + makeFoot('休假人數', dailyLeave) + makeFoot('受訓人數', dailyTrain);
+    }
+
+    function paintBox(box) { setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush); scheduleCloudPush(); renderGrid(getMonthMeta(state.currentMonth)); }
+
+    function renderCodesTab() {
+      const catNames = { leave: '休/例假', comfort: '慰/補假', duty_stay: '留守', duty_guard: '值星/衛哨', other_leave: '受訓/公假', incamp: '在營' };
+      document.getElementById('codeListContainer').innerHTML = state.codes.map(c => `
+        <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="px-3 py-1 rounded-full text-xs font-bold min-w-[58px] text-center" style="background:${c.bg};color:${c.text};">${escapeHtml(c.label)}</div>
+            <div><div class="text-xs text-gray-200 font-bold">${catNames[c.category] || c.category}</div><div class="text-[10px] text-gray-500">${c.isComfort ? '平日計入年已休慰 +1' : '一般代碼'}</div></div>
+          </div>
+          <button type="button" onclick="window.openEditCode('${c.id}')" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-xs text-gray-200">編輯</button>
+        </div>`).join('');
+    }
+
+    function openSingleCellModal(sid, day) {
+      const s = state.soldiers.find(x => x.id === sid); if (!s) return;
+      const meta = getMonthMeta(state.currentMonth), currentCodeId = getCell(sid, day);
+      document.getElementById('scTitle').textContent = `${s.rank} ${s.name}`;
+      document.getElementById('scSubtitle').textContent = `${meta.rocYear}年${meta.month}月${day}日 (${meta.days[day-1]?.weekday || ''})`;
+      const palette = document.getElementById('scPalette'); palette.innerHTML = '';
+      state.codes.forEach(c => {
+        const btn = document.createElement('button'); btn.type = 'button';
+        btn.className = `py-2 px-2 rounded-xl text-xs font-bold transition border ${currentCodeId === c.id ? 'ring-2 ring-white border-white scale-105' : 'border-transparent opacity-90 hover:opacity-100'}`;
+        btn.style.backgroundColor = c.bg; btn.style.color = c.text; btn.textContent = c.label;
+        btn.onclick = () => { setCell(sid, day, c.id); scheduleCloudPush(); renderGrid(meta); closeModal('singleCellModal'); showToast(`已設定 ${s.name} ${meta.month}/${day} 為「${c.label}」`); };
+        palette.appendChild(btn);
+      });
+      const clearBtn = document.createElement('button'); clearBtn.type = 'button';
+      clearBtn.className = `py-2 px-2 rounded-xl text-xs font-bold transition border ${currentCodeId === '' ? 'bg-gray-200 text-black ring-2 ring-white border-white' : 'bg-[#2d2d2d] text-gray-300 border-[#444]'}`;
+      clearBtn.textContent = '清除(在營)'; clearBtn.onclick = () => { setCell(sid, day, ''); scheduleCloudPush(); renderGrid(meta); closeModal('singleCellModal'); };
+      palette.appendChild(clearBtn);
+      const customInput = document.getElementById('scCustomInput'), customBg = document.getElementById('scCustomBg');
+      if (currentCodeId.startsWith('custom:')) { const [l, b] = currentCodeId.slice(7).split('|'); customInput.value = l || ''; customBg.value = /^#[0-9a-fA-F]{6}$/.test(b || '') ? b : '#64748b'; }
+      else { customInput.value = ''; customBg.value = '#64748b'; }
+      document.getElementById('scCustomApplyBtn').onclick = () => {
+        const val = customInput.value.trim(); if (!val) return showToast('請輸入自訂選項名稱', true);
+        setCell(sid, day, `custom:${val}|${customBg.value}`); scheduleCloudPush(); renderGrid(meta); closeModal('singleCellModal');
+      };
+      openModal('singleCellModal');
+    }
+
+    window.adjustOwed = (sid, delta) => {
+      state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {};
+      state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta;
+      scheduleCloudPush(); window.onNameClick(sid);
+    };
+
+    window.onNameClick = (id) => {
+      const s = state.soldiers.find(x => x.id === id); if (!s) return;
+      const meta = getMonthMeta(state.currentMonth), st = calcSoldierStats(s, state.currentMonth);
+      document.getElementById('pdName').textContent = `${s.rank} ${s.name}`;
+      document.getElementById('pdSubtitle').textContent = `${meta.rocYear}年${meta.month}月 個人休假統計摘要`;
+      document.getElementById('pdContent').innerHTML = `
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5"><div class="text-gray-400">上月結轉積欠</div><div class="text-base font-bold text-white mt-0.5">${st.prevOwed} 天</div></div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5"><div class="text-gray-400">本月積欠假</div><div class="text-base font-bold ${st.owed > 0 ? 'text-rose-400' : 'text-emerald-400'} mt-0.5">${st.owed} 天</div></div>
+          <div class="col-span-2 bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5 flex items-center justify-between">
+            <div><div class="text-gray-400">積欠假微調</div><div class="text-[10px] text-gray-500">手動增減本月積欠假（會連動至下月）</div></div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="window.adjustOwed('${s.id}', -1)" class="w-7 h-7 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-white font-bold text-sm flex items-center justify-center">-</button>
+              <span class="min-w-[28px] text-center text-sm font-bold ${st.adj > 0 ? 'text-rose-400' : st.adj < 0 ? 'text-emerald-400' : 'text-white'}">${st.adj > 0 ? '+' + st.adj : st.adj}</span>
+              <button type="button" onclick="window.adjustOwed('${s.id}', 1)" class="w-7 h-7 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-white font-bold text-sm flex items-center justify-center">+</button>
+            </div>
+          </div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5"><div class="text-gray-400">年應休慰</div><div class="text-base font-bold text-cyan-300 mt-0.5">${s.annualComfort} 天</div></div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5"><div class="text-gray-400">年已休慰 / 年未休慰</div><div class="text-base font-bold mt-0.5"><span class="text-cyan-400">${st.yrComfortUsed}</span><span class="text-gray-500 mx-0.5">/</span><span class="${st.yrComfortRemain < 0 ? 'text-rose-400' : 'text-emerald-400'}">${st.yrComfortRemain} 天</span></div></div>
+        </div>`;
+      document.getElementById('pdEditBtn').onclick = () => { closeModal('personDetailModal'); window.openEditSoldier(s.id); };
+      openModal('personDetailModal');
+    };
+
+    window.openEditSoldier = (id) => {
+      const s = state.soldiers.find(x => x.id === id); if (!s) return;
+      document.getElementById('soldierModalTitle').textContent = `編輯：${s.rank} ${s.name}`;
+      document.getElementById('editSoldierId').value = s.id; document.getElementById('sRank').value = s.rank; document.getElementById('sName').value = s.name;
+      document.getElementById('sEntitled').value = s.entitled; document.getElementById('sPrevOwed').value = s.prevOwed;
+      document.getElementById('sAnnualComfort').value = s.annualComfort; document.getElementById('sHistComfort').value = s.histComfort;
+      document.getElementById('deleteSoldierBtn').classList.remove('hidden'); openModal('soldierModal');
+    };
+
+    window.openEditCode = (id) => {
+      const c = getCodeObj(id); if (!c) return;
+      document.getElementById('codeModalTitle').textContent = '編輯假別代碼'; document.getElementById('editCodeKey').value = c.id;
+      document.getElementById('cLabel').value = c.label; document.getElementById('cCategory').value = c.category;
+      document.getElementById('cBg').value = c.bg; document.getElementById('cText').value = c.text;
+      document.getElementById('cIsComfort').checked = !!c.isComfort; document.getElementById('deleteCodeBtn').classList.remove('hidden');
+      openModal('codeModal');
+    };
+
+    window.addEventListener('pointerup', () => { isPointerDown = false; });
+    document.getElementById('syncStatusBtn').onclick = () => pullFromCloudOnce(true);
+    document.getElementById('pushCloudBtn').onclick = () => pushToCloud(true);
+    document.getElementById('pullCloudBtn').onclick = () => pullFromCloudOnce(true);
+    document.getElementById('bannerPushBtn').onclick = () => pushToCloud(true);
+    document.getElementById('btnViewMode').onclick = () => { state.mode = 'view'; saveLocalState(); renderModeUI(); };
+    document.getElementById('btnSingleMode').onclick = () => { state.mode = 'single'; saveLocalState(); renderModeUI(); showToast('已切換至單格模式'); };
+    document.getElementById('btnBrushMode').onclick = () => { state.mode = 'brush'; saveLocalState(); renderModeUI(); showToast('已切換至畫筆模式'); };
+    document.querySelectorAll('.sheet-tab').forEach(btn => { btn.onclick = () => { state.activeTab = btn.dataset.tab; saveLocalState(); renderTabs(); if (state.activeTab === 'codes') renderCodesTab(); }; });
+    document.getElementById('monthPicker').onchange = (e) => { if (!e.target.value) return; state.currentMonth = e.target.value; scheduleCloudPush(); renderAll(); };
+    const shiftMonth = (d) => { const [y, m] = state.currentMonth.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); state.currentMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; scheduleCloudPush(); renderAll(); };
+    document.getElementById('prevMonthBtn').onclick = () => shiftMonth(-1);
+    document.getElementById('nextMonthBtn').onclick = () => shiftMonth(1);
+
+    let tempHolidays = new Set();
+    document.getElementById('openHolidayBtn').onclick = () => {
+      const meta = getMonthMeta(state.currentMonth);
+      document.getElementById('holidaySubtitle').textContent = `${meta.rocYear}年${meta.month}月 — 點選國定假日`;
+      tempHolidays = new Set(state.holidays[state.currentMonth] || []);
+      const grid = document.getElementById('holidayGrid'); grid.innerHTML = '';
+      meta.days.forEach(d => {
+        const btn = document.createElement('button'); btn.type = 'button';
+        const refresh = () => { btn.className = `py-1.5 rounded-lg text-xs font-bold border transition flex flex-col items-center leading-tight ${tempHolidays.has(d.day) ? 'bg-amber-500 text-black border-amber-300' : d.isWeekend ? 'bg-[#2a1717] text-rose-300 border-[#3f2222]' : 'bg-[#121212] text-gray-300 border-[#2d2d2d]'}`; };
+        btn.innerHTML = `<span>${d.day}</span><span class="text-[9px] opacity-80">${d.weekday}</span>`; refresh();
+        btn.onclick = () => { if (tempHolidays.has(d.day)) tempHolidays.delete(d.day); else tempHolidays.add(d.day); refresh(); };
+        grid.appendChild(btn);
+      });
+      openModal('holidayModal');
+    };
+
+    document.getElementById('saveHolidaysBtn').onclick = () => {
+      const list = Array.from(tempHolidays).sort((a, b) => a - b);
+      state.holidays[state.currentMonth] = list;
+      if (document.getElementById('holidayAutoFill').checked && list.length) state.soldiers.forEach(s => list.forEach(day => setCell(s.id, day, 'rest')));
+      scheduleCloudPush(); renderAll(); closeModal('holidayModal'); showToast(`已更新國定假日（${list.length} 天）`);
+    };
+
+    document.getElementById('openBatchBtn').onclick = () => {
+      const meta = getMonthMeta(state.currentMonth);
+      document.getElementById('batchStart').max = meta.daysInMonth; document.getElementById('batchEnd').max = meta.daysInMonth;
+      document.getElementById('batchRosterList').innerHTML = state.soldiers.map(s => `<label class="flex items-center gap-1.5 text-xs text-gray-200 cursor-pointer p-1 rounded hover:bg-[#222]"><input type="checkbox" class="batch-cb rounded" value="${s.id}" checked /><span class="truncate">${escapeHtml(s.rank)}${escapeHtml(s.name)}</span></label>`).join('');
+      document.getElementById('batchCodeSelect').innerHTML = state.codes.map(c => `<option value="${c.id}" ${c.id === state.activeBrush ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('') + `<option value="" ${state.activeBrush === '' ? 'selected' : ''}>清除 (在營)</option>`;
+      openModal('batchModal');
+    };
+    document.getElementById('quickCodesBtn').onclick = () => { state.activeTab = 'codes'; saveLocalState(); renderTabs(); renderCodesTab(); };
+    document.getElementById('batchSelectAll').onclick = () => document.querySelectorAll('.batch-cb').forEach(cb => cb.checked = true);
+    document.getElementById('batchSelectNone').onclick = () => document.querySelectorAll('.batch-cb').forEach(cb => cb.checked = false);
+    document.getElementById('applyBatchBtn').onclick = () => {
+      const ids = Array.from(document.querySelectorAll('.batch-cb:checked')).map(cb => cb.value);
+      if (!ids.length) return showToast('請至少勾選一位人員', true);
+      const meta = getMonthMeta(state.currentMonth), s = Math.max(1, Number(document.getElementById('batchStart').value) || 1), e = Math.min(meta.daysInMonth, Number(document.getElementById('batchEnd').value) || s);
+      const codeId = document.getElementById('batchCodeSelect').value, onlyWknd = document.getElementById('batchOnlyWeekend').checked;
+      if (s > e) return showToast('起始日不可大於結束日', true);
+      let cnt = 0; ids.forEach(sid => { for (let d = s; d <= e; d++) { if (onlyWknd && !meta.days[d - 1].isWeekend) continue; setCell(sid, d, codeId); cnt++; } });
+      scheduleCloudPush(); renderAll(); closeModal('batchModal'); showToast(`已套用 ${cnt} 筆資料`);
+    };
+
+    document.getElementById('addSoldierTopBtn').onclick = () => {
+      document.getElementById('soldierModalTitle').textContent = '新增人員'; document.getElementById('editSoldierId').value = '';
+      ['sRank','sName'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('sEntitled').value = 10; document.getElementById('sPrevOwed').value = 0; document.getElementById('sAnnualComfort').value = 14; document.getElementById('sHistComfort').value = 0;
+      document.getElementById('deleteSoldierBtn').classList.add('hidden'); openModal('soldierModal');
+    };
+    document.getElementById('soldierForm').onsubmit = (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editSoldierId').value;
+      const payload = { rank: document.getElementById('sRank').value.trim(), name: document.getElementById('sName').value.trim(), entitled: Number(document.getElementById('sEntitled').value) || 0, prevOwed: Number(document.getElementById('sPrevOwed').value) || 0, annualComfort: Number(document.getElementById('sAnnualComfort').value) || 0, histComfort: Number(document.getElementById('sHistComfort').value) || 0 };
+      if (id) { const i = state.soldiers.findIndex(x => x.id === id); if (i >= 0) state.soldiers[i] = { ...state.soldiers[i], ...payload }; }
+      else state.soldiers.push({ id: 'p_' + Date.now(), ...payload });
+      scheduleCloudPush(); renderAll(); closeModal('soldierModal'); showToast('已儲存人員資料');
+    };
+    document.getElementById('deleteSoldierBtn').onclick = () => { state.soldiers = state.soldiers.filter(x => x.id !== document.getElementById('editSoldierId').value); scheduleCloudPush(); renderAll(); closeModal('soldierModal'); showToast('已刪除人員'); };
+
+    document.getElementById('addCodeBtn').onclick = () => {
+      document.getElementById('codeModalTitle').textContent = '新增假別代碼'; document.getElementById('editCodeKey').value = ''; document.getElementById('cLabel').value = '';
+      document.getElementById('cCategory').value = 'leave'; document.getElementById('cBg').value = '#a78bfa'; document.getElementById('cText').value = '#1e1b4b'; document.getElementById('cIsComfort').checked = false;
+      document.getElementById('deleteCodeBtn').classList.add('hidden'); openModal('codeModal');
+    };
+    document.getElementById('codeForm').onsubmit = (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editCodeKey').value;
+      const payload = { label: document.getElementById('cLabel').value.trim(), category: document.getElementById('cCategory').value, bg: document.getElementById('cBg').value, text: document.getElementById('cText').value, isComfort: document.getElementById('cIsComfort').checked };
+      if (id) { const i = state.codes.findIndex(x => x.id === id); if (i >= 0) state.codes[i] = { ...state.codes[i], ...payload }; }
+      else state.codes.push({ id: 'c_' + Date.now(), ...payload });
+      scheduleCloudPush(); renderAll(); closeModal('codeModal'); showToast('已儲存假別代碼');
+    };
+    document.getElementById('deleteCodeBtn').onclick = () => { const id = document.getElementById('editCodeKey').value; state.codes = state.codes.filter(x => x.id !== id); if (state.activeBrush === id) state.activeBrush = ''; scheduleCloudPush(); renderAll(); closeModal('codeModal'); showToast('已刪除代碼'); };
+
+    document.getElementById('exportCsvBtn').onclick = () => {
+      const meta = getMonthMeta(state.currentMonth), headers = ['階級','姓名','上月積欠','本月積欠假','年應休慰','年已休慰','年未休慰', ...meta.days.map(d => `${d.day}(${d.weekday})`)];
+      const rows = [headers.join(','), ...state.soldiers.map(s => { const st = calcSoldierStats(s, state.currentMonth); return [s.rank,s.name,st.prevOwed,st.owed,s.annualComfort,st.yrComfortUsed,st.yrComfortRemain, ...meta.days.map(d => getCodeObj(getCell(s.id,d.day))?.label || '')].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','); })];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `五大一中休假預劃表_${meta.rocYear}年${meta.month}月.csv`; a.click(); showToast('已匯出 CSV');
+    };
+    document.getElementById('exportJsonBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(sanitizePayload(state), null, 2)], { type: 'application/json' })); a.download = `五大一中休假備份_${state.currentMonth}.json`; a.click(); showToast('已下載 JSON 備份'); };
+    document.getElementById('importJsonInput').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { try { const p = JSON.parse(ev.target.result); if (p && Array.isArray(p.soldiers) && Array.isArray(p.codes)) { state = { ...state, ...p, updatedAt: Date.now() }; renderAll(); pushToCloud(true); } else showToast('JSON 格式不符', true); } catch { showToast('讀取失敗', true); } }; r.readAsText(f); e.target.value = ''; };
+    document.getElementById('resetDemoBtn').onclick = () => { state = createDemoState(); renderAll(); pushToCloud(true); };
+
+    loadLocalState(); renderAll(); startRealtimeListener();
   </script>
 </body>
 </html>
