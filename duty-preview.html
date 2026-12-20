@@ -365,7 +365,7 @@
       { id: 'course', type: 'text', title: '課表 / 教官 / 備註' },
       { id: 'cars', type: 'cars', title: '車長 / 駕駛', periods: ['車號 301','車號 302','車號 305'] },
       { id: 'standby', type: 'standby', title: '待命班（上午 / 下午）' },
-      { id: 'shifts', type: 'shifts', title: '2402 起算 12 班哨表' },
+      { id: 'shifts', type: 'shifts', title: '哨表' },
       { id: 'ice', type: 'slots', title: '打冰', periods: ['單日'], count: 1 },
       { id: 'water', type: 'slots', title: '水', periods: ['單日'], count: 1 },
       { id: 'log', type: 'slots', title: '簿冊', periods: ['單日'], count: 1 },
@@ -376,6 +376,16 @@
       { id: 'down', type: 'slots', title: '降旗 (1710/1650)', periods: ['單日'], count: 3 },
       { id: 'meal', type: 'slots', title: '打飯班', periods: ['早','中','晚'], count: 3 }
     ];
+
+    function normalizeDutyBlocks(blocks) {
+      const list = Array.isArray(blocks) && blocks.length ? blocks : JSON.parse(JSON.stringify(DEFAULT_DUTY_BLOCKS));
+      return list.map(b => {
+        if (b && (b.type === 'shifts' || b.id === 'shifts')) {
+          return { ...b, id: 'shifts', type: 'shifts', title: '哨表' };
+        }
+        return b;
+      });
+    }
 
     function getRankColor(rank) {
       if (['上尉', '中尉', '少尉', '少校', '中校'].some(r => rank.includes(r))) return { bg: '#b91c1c', text: '#fef2f2' };
@@ -476,7 +486,7 @@
         currentMonth: src.currentMonth || '2026-12', activeBrush: src.activeBrush || 'rest',
         codes: Array.isArray(src.codes) ? src.codes : DEFAULT_CODES, soldiers: Array.isArray(src.soldiers) ? src.soldiers : [],
         holidays: src.holidays || {}, adjustments: src.adjustments || {}, records: src.records || {},
-        dutyBlocks: Array.isArray(src.dutyBlocks) ? src.dutyBlocks : DEFAULT_DUTY_BLOCKS, dutyRecords: src.dutyRecords || {}, updatedAt: Date.now()
+        dutyBlocks: normalizeDutyBlocks(src.dutyBlocks), dutyRecords: src.dutyRecords || {}, updatedAt: Date.now()
       };
     }
 
@@ -487,7 +497,7 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.soldiers) && Array.isArray(parsed.codes)) {
             hasLocalCache = true;
-            state = { ...createDemoState(), ...parsed, records: parsed.records || {}, holidays: parsed.holidays || {}, adjustments: parsed.adjustments || {}, dutyBlocks: Array.isArray(parsed.dutyBlocks) && parsed.dutyBlocks.length ? parsed.dutyBlocks : DEFAULT_DUTY_BLOCKS, dutyRecords: parsed.dutyRecords || {} };
+            state = { ...createDemoState(), ...parsed, records: parsed.records || {}, holidays: parsed.holidays || {}, adjustments: parsed.adjustments || {}, dutyBlocks: normalizeDutyBlocks(parsed.dutyBlocks), dutyRecords: parsed.dutyRecords || {} };
             return;
           }
         }
@@ -544,7 +554,7 @@
     function applyRemoteData(remote) {
       if (!remote || !Array.isArray(remote.soldiers)) return;
       isApplyingRemote = true;
-      state = { ...state, currentMonth: remote.currentMonth || state.currentMonth, activeBrush: remote.activeBrush || state.activeBrush, codes: Array.isArray(remote.codes) && remote.codes.length ? remote.codes : state.codes, soldiers: remote.soldiers, holidays: remote.holidays || {}, adjustments: remote.adjustments || {}, records: remote.records || {}, dutyBlocks: Array.isArray(remote.dutyBlocks) && remote.dutyBlocks.length ? remote.dutyBlocks : state.dutyBlocks, dutyRecords: remote.dutyRecords || {}, updatedAt: remote.updatedAt || Date.now() };
+      state = { ...state, currentMonth: remote.currentMonth || state.currentMonth, activeBrush: remote.activeBrush || state.activeBrush, codes: Array.isArray(remote.codes) && remote.codes.length ? remote.codes : state.codes, soldiers: remote.soldiers, holidays: remote.holidays || {}, adjustments: remote.adjustments || {}, records: remote.records || {}, dutyBlocks: normalizeDutyBlocks(remote.dutyBlocks), dutyRecords: remote.dutyRecords || {}, updatedAt: remote.updatedAt || Date.now() };
       saveLocalState(); document.getElementById('cloudUploadBanner')?.classList.add('hidden'); renderAll();
       setTimeout(() => { isApplyingRemote = false; }, 120);
     }
@@ -764,7 +774,8 @@
       daySel.innerHTML = meta.days.map(d => `<option value="${d.day}" ${d.day === day ? 'selected' : ''}>${meta.month}/${d.day} (${d.weekday})</option>`).join('');
       const q = (document.getElementById('dutySearchInput').value || '').trim(), showAll = document.getElementById('dutyShowAllCb').checked;
       const ppl = showAll ? state.soldiers : inCampPpl, dayObj = getDutyDayObj(day), hits = [], editable = canEditDuty();
-      document.getElementById('dutyDrawerBody').innerHTML = (state.dutyBlocks || DEFAULT_DUTY_BLOCKS).map((b, i) => {
+      state.dutyBlocks = normalizeDutyBlocks(state.dutyBlocks);
+      document.getElementById('dutyDrawerBody').innerHTML = state.dutyBlocks.map((b, i) => {
         let body = '';
         if (b.type === 'text') {
           const v = dayObj.texts[b.id] || '', m = q && v.includes(q); if (m) hits.push(b.title);
@@ -794,7 +805,9 @@
           const sr = dayObj.slots[b.id]||{}, cnt = b.count||1;
           body = `<div class="flex justify-end gap-1 mb-1"><button type="button" ${editable&&cnt>1?'':'disabled'} onclick="window.dutyChgCnt('${b.id}',-1)" class="px-2 rounded bg-[#2a2a2a]">-</button><span class="text-[11px] text-gray-400">${cnt}格</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyChgCnt('${b.id}',1)" class="px-2 rounded bg-[#2a2a2a]">+</button></div>` + (b.periods||['單日']).map(p => `<div class="mb-1">${p!=='單日'?`<div class="text-[11px] text-gray-400">${escapeHtml(p)}</div>`:''}<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">` + Array.from({length:cnt},(_,k)=>{ const key=`${p}__${k}`, val=sr[key]||'', m=q&&dutyPersonLabel(val,day).includes(q); if(m) hits.push(p==='單日'?b.title:`${b.title}(${p})`); return `<select ${editable?'':'disabled'} onchange="window.dutySetSlot('${b.id}','${key}',this.value)" class="bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,val)}</select>`; }).join('') + `</div></div>`).join('');
         }
-        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${b.id}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-0 text-white"/><button type="button" ${editable&&i>0?'':'disabled'} onclick="window.dutyMoveB(${i},-1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↑</button><button type="button" ${editable&&i<state.dutyBlocks.length-1?'':'disabled'} onclick="window.dutyMoveB(${i},1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↓</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyDelB('${b.id}')" class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-xs">刪</button></div>${body}</div>`;
+        const isLockedShift = b.type === 'shifts' || b.id === 'shifts';
+        const delBtnHtml = isLockedShift ? '' : `<button type="button" ${editable?'':'disabled'} onclick="window.dutyDelB('${b.id}')" class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-xs">刪</button>`;
+        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${b.id}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-0 text-white"/><button type="button" ${editable&&i>0?'':'disabled'} onclick="window.dutyMoveB(${i},-1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↑</button><button type="button" ${editable&&i<state.dutyBlocks.length-1?'':'disabled'} onclick="window.dutyMoveB(${i},1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↓</button>${delBtnHtml}</div>${body}</div>`;
       }).join('');
       const hitBar = document.getElementById('dutyHitBar'), u = [...new Set(hits)];
       if (q) { hitBar.classList.remove('hidden'); hitBar.textContent = u.length ? `${q}（${u.length}）：${u.join('、')}` : `${q} 當日無符合勤務。`; } else hitBar.classList.add('hidden');
@@ -811,7 +824,7 @@
     window.dutySetSlot = (id,k,v) => { if(!canEditDuty())return; const x=getDutyDayObj(state.dutyDay).slots; x[id]=x[id]||{}; if(!v)delete x[id][k]; else x[id][k]=v; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyChgCnt = (id,d) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(b){b.count=Math.min(12,Math.max(1,(b.count||1)+d)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth));} };
     window.dutyMoveB = (i,d) => { if(!canEditDuty())return; const t=i+d; if(t<0||t>=state.dutyBlocks.length)return; const [x]=state.dutyBlocks.splice(i,1); state.dutyBlocks.splice(t,0,x); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelB = (id) => { if(!canEditDuty())return; state.dutyBlocks=state.dutyBlocks.filter(x=>x.id!==id); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyDelB = (id) => { if(!canEditDuty())return; const target=state.dutyBlocks.find(x=>x.id===id); if(!target||target.type==='shifts'||target.id==='shifts')return showToast('哨表為固定區塊，不可刪除',true); state.dutyBlocks=state.dutyBlocks.filter(x=>x.id!==id); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyRenameB = (id,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(b&&(v||'').trim()){b.title=v.trim(); scheduleCloudPush('duty');} };
 
     document.getElementById('dutyDaySelect').onchange = (e) => { state.dutyDay = Number(e.target.value) || 1; renderDutyTab(getMonthMeta(state.currentMonth)); };
