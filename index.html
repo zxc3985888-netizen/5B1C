@@ -186,7 +186,7 @@
     <section id="tab-roster" class="hidden h-full w-full overflow-y-auto sheet-scroll p-3 pb-6">
       <div class="max-w-5xl mx-auto space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div><h2 class="text-base font-bold text-white">人員總覽</h2><p class="text-xs text-gray-400">可上下調整順序、直接修改階級與姓名，並查看積欠假與慰勞假（含微調）</p></div>
+          <div><h2 class="text-base font-bold text-white">人員總覽</h2><p class="text-xs text-gray-400">可上下拖曳 ⋮⋮ 或按箭頭調整順序、直接修改階級與姓名，並查看積欠假與慰勞假（含微調）</p></div>
           <button id="addSoldierRosterBtn" type="button" class="admin-only px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">+ 新增人員</button>
         </div>
         <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl overflow-x-auto sheet-scroll">
@@ -536,7 +536,7 @@
     let dragSoldierIdx = null, currentUser = null, accountRole = 'none', sessionRole = 'none';
     let showDutyPoolPanel = true;
     let openBlockColPanels = new Set();
-    let dutyShiftMode = 'auto'; // 'auto' | 'manual'
+    let dutyShiftMode = 'auto';
     let dutyManualShift = '1012';
     let dutyClockTimer = null;
     let lastAutoShiftStamp = '';
@@ -1228,8 +1228,72 @@
 
     function renderRosterTab() {
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
-      tbody.innerHTML = state.soldiers.map((s, idx) => { const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj); return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}" draggable="true"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle px-1">⋮⋮</span><button type="button" onclick="window.moveSoldier(${idx},-1)" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" onclick="window.moveSoldier(${idx},1)" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','rank',this.value)" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','name',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center"><button type="button" onclick="window.openEditSoldier('${escapeHtml(s.id)}')" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`; }).join('');
-      tbody.querySelectorAll('.roster-row').forEach(row => { row.addEventListener('dragstart', () => { dragSoldierIdx = Number(row.dataset.idx); row.classList.add('roster-row-dragging'); }); row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('roster-row-over'); }); row.addEventListener('dragleave', () => row.classList.remove('roster-row-over')); row.addEventListener('drop', (e) => { e.preventDefault(); const toIdx = Number(row.dataset.idx); tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over','roster-row-dragging')); if (dragSoldierIdx !== null && dragSoldierIdx !== toIdx && adminGuard()) { const [m] = state.soldiers.splice(dragSoldierIdx, 1); state.soldiers.splice(toIdx, 0, m); scheduleCloudPush('schedule'); renderAll(); } dragSoldierIdx = null; }); });
+      tbody.innerHTML = state.soldiers.map((s, idx) => {
+        const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
+        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}">
+          <td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap">
+            <span class="drag-handle inline-block px-1 cursor-grab select-none" data-idx="${idx}" title="按住上下拖曳">⋮⋮</span>
+            <button type="button" onclick="window.moveSoldier(${idx},-1)" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button>
+            <button type="button" onclick="window.moveSoldier(${idx},1)" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button>
+          </td>
+          <td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','rank',this.value)" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td>
+          <td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','name',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td>
+          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td>
+          <td class="px-2 py-1.5 text-center"><button type="button" onclick="window.openEditSoldier('${escapeHtml(s.id)}')" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td>
+        </tr>`;
+      }).join('');
+
+      let activeRow = null, overRow = null;
+      const clearMarks = () => {
+        tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
+      };
+
+      tbody.querySelectorAll('.drag-handle').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          if (!adminGuard()) return;
+          e.preventDefault();
+          dragSoldierIdx = Number(handle.dataset.idx);
+          activeRow = handle.closest('tr.roster-row');
+          if (activeRow) activeRow.classList.add('roster-row-dragging');
+          handle.setPointerCapture(e.pointerId);
+        });
+
+        handle.addEventListener('pointermove', (e) => {
+          if (dragSoldierIdx === null) return;
+          const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row');
+          if (hit !== overRow) {
+            clearMarks();
+            if (activeRow) activeRow.classList.add('roster-row-dragging');
+            overRow = hit;
+            if (overRow && overRow !== activeRow) overRow.classList.add('roster-row-over');
+          }
+        });
+
+        const finishDrag = (e) => {
+          if (dragSoldierIdx === null) return;
+          const targetRow = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row') || overRow;
+          const toIdx = targetRow ? Number(targetRow.dataset.idx) : dragSoldierIdx;
+          const fromIdx = dragSoldierIdx;
+          dragSoldierIdx = null;
+          activeRow = null;
+          overRow = null;
+          clearMarks();
+          if (fromIdx !== toIdx && !Number.isNaN(toIdx) && adminGuard()) {
+            const [m] = state.soldiers.splice(fromIdx, 1);
+            state.soldiers.splice(toIdx, 0, m);
+            scheduleCloudPush('schedule');
+            renderAll();
+          }
+        };
+
+        handle.addEventListener('pointerup', finishDrag);
+        handle.addEventListener('pointercancel', finishDrag);
+      });
     }
 
     window.moveSoldier = (idx, dir) => { const t = idx + dir; if (!adminGuard() || t < 0 || t >= state.soldiers.length) return; const [m] = state.soldiers.splice(idx, 1); state.soldiers.splice(t, 0, m); scheduleCloudPush('schedule'); renderAll(); };
