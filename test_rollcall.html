@@ -174,7 +174,7 @@
           </div>
         </div>
 
-        <!-- 整合「執勤中」與「閒置人員」總覽 -->
+        <!-- 整合「執勤中 / 交接中」與「閒置人員」總覽 -->
         <div id="dutyPoolPanel" class="bg-[#1a1f1c] border border-emerald-700/50 rounded-xl p-3 space-y-2.5"></div>
 
         <div id="dutyHitBar" class="hidden text-xs text-emerald-200 bg-emerald-950/40 border border-emerald-700/40 rounded-lg px-3 py-2"></div>
@@ -535,7 +535,11 @@
     let pushTimer = null, pendingPushScope = 'duty', unsubscribeSnapshot = null;
     let dragSoldierIdx = null, currentUser = null, accountRole = 'none', sessionRole = 'none';
     let showDutyPoolPanel = true;
-    let openBlockColPanels = new Set(); // 每個區塊逐列偵測開關：格式 `${blockId}::${rowKey}`
+    let openBlockColPanels = new Set();
+    let dutyShiftMode = 'auto'; // 'auto' | 'manual'
+    let dutyManualShift = '1012';
+    let dutyClockTimer = null;
+    let lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer: 'view1234', duty: 'duty1234', admin: 'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
 
@@ -678,7 +682,11 @@
       }, () => setSyncStatus('offline', '權限不足或離線'));
     }
 
-    function stopRealtimeListener() { if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; } if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } }
+    function stopRealtimeListener() {
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+      if (dutyClockTimer) { clearInterval(dutyClockTimer); dutyClockTimer = null; }
+    }
 
     async function loadAuthConfig() {
       if (!authConfigDocRef) return;
@@ -868,9 +876,50 @@
       return [];
     }
 
-    // 整合當日「執勤中」與「閒置人員」
+    // 本機時間 40 分交接 / 50 分交接完畢計算
+    function getShiftIndexByHour(hour) {
+      return Math.floor(((hour % 24) + 24) % 24 / 2);
+    }
+
+    function getLocalHandoverState(now = new Date()) {
+      const hour = now.getHours();
+      const minute = now.getMinutes();
+      const curIdx = getShiftIndexByHour(hour);
+      const nextIdx = (curIdx + 1) % SHIFTS.length;
+      const curShift = SHIFTS[curIdx];
+      const nextShift = SHIFTS[nextIdx];
+
+      if (minute >= 40 && minute < 50) {
+        return {
+          phase: 'handovering',
+          phaseLabel: `交接中（${curShift} → ${nextShift}）`,
+          primaryShift: curShift,
+          secondaryShift: nextShift,
+          minute
+        };
+      }
+      if (minute >= 50) {
+        return {
+          phase: 'completed',
+          phaseLabel: `交接完畢（現為 ${nextShift}）`,
+          primaryShift: nextShift,
+          secondaryShift: null,
+          minute
+        };
+      }
+      return {
+        phase: 'normal',
+        phaseLabel: `正常執勤（${curShift}）`,
+        primaryShift: curShift,
+        secondaryShift: null,
+        minute
+      };
+    }
+
+    // 整合當日「執勤中 / 交接中」與「閒置人員」（哨表依自動 40/50 分或手動判定，不含待命班）
     function computeDutyAndIdlePool(dayObj, inCampPpl) {
       const activeMap = new Map();
+      const handoverSet = new Set();
       const addActive = (sid, tag) => {
         if (!sid) return;
         if (!activeMap.has(sid)) activeMap.set(sid, new Set());
@@ -878,19 +927,76 @@
       };
 
       state.dutyBlocks.forEach(b => {
-        const rows = getBlockColumnDetections(b, dayObj);
-        rows.forEach(row => {
+        if (b.type === 'shifts' || b.id === 'shifts') return;
+        getBlockColumnDetections(b, dayObj).forEach(row => {
           row.ids.forEach(sid => addActive(sid, `${b.title}·${row.label}`));
         });
       });
 
+      const shiftBlock = state.dutyBlocks.find(b => b.type === 'shifts' || b.id === 'shifts');
+      const shRec = shiftBlock ? (dayObj.shifts[shiftBlock.id] || {}) : {};
+      const clockState = getLocalHandoverState(new Date());
+
+      let targetShifts = [];
+      if (dutyShiftMode === 'manual') {
+        targetShifts = [{ shift: dutyManualShift, roleTag: '手動哨段' }];
+      } else if (clockState.phase === 'handovering') {
+        targetShifts = [
+          { shift: clockState.primaryShift, roleTag: '交接中·原哨' },
+          { shift: clockState.secondaryShift, roleTag: '交接中·接哨' }
+        ];
+        const nextRec = shRec[clockState.secondaryShift] || {};
+        [nextRec.o, nextRec.l].filter(Boolean).forEach(id => handoverSet.add(id));
+      } else {
+        targetShifts = [{ shift: clockState.primaryShift, roleTag: '哨表執勤' }];
+      }
+
+      targetShifts.forEach(({ shift, roleTag }) => {
+        const r = shRec[shift] || {};
+        [r.o, r.l].filter(Boolean).forEach(sid => addActive(sid, `哨表 ${shift}（${roleTag}）`));
+      });
+
       const activeList = state.soldiers
         .filter(s => activeMap.has(s.id))
-        .map(s => ({ soldier: s, tags: Array.from(activeMap.get(s.id)) }));
+        .map(s => ({
+          soldier: s,
+          tags: Array.from(activeMap.get(s.id)),
+          isHandover: handoverSet.has(s.id)
+        }));
 
       const idleList = inCampPpl.filter(s => !activeMap.has(s.id));
-      return { activeList, idleList };
+      return { activeList, idleList, clockState };
     }
+
+    function startDutyShiftClock() {
+      if (dutyClockTimer) clearInterval(dutyClockTimer);
+      const tick = () => {
+        if (dutyShiftMode !== 'auto') return;
+        const now = new Date();
+        const st = getLocalHandoverState(now);
+        const stamp = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}_${st.primaryShift}_${st.phase}`;
+        if (stamp !== lastAutoShiftStamp) {
+          lastAutoShiftStamp = stamp;
+          if (state.activeTab === 'duty' && currentUser && sessionRole !== 'none') {
+            renderDutyTab(getMonthMeta(state.currentMonth));
+          }
+        }
+      };
+      tick();
+      dutyClockTimer = setInterval(tick, 15000);
+    }
+
+    window.setDutyShiftMode = (mode) => {
+      dutyShiftMode = mode === 'manual' ? 'manual' : 'auto';
+      if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
+      renderDutyTab(getMonthMeta(state.currentMonth));
+    };
+
+    window.setDutyManualShift = (shift) => {
+      dutyShiftMode = 'manual';
+      dutyManualShift = shift;
+      renderDutyTab(getMonthMeta(state.currentMonth));
+    };
 
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
     function dutyPersonLabel(sid, day) { const s = state.soldiers.find(x => x.id === sid); if (!s) return ''; const c = getCodeObj(getCell(sid, day)); return `${s.rank} ${s.name}${c && !['incamp','duty_stay','duty_guard'].includes(c.category) ? `(${c.label})` : ''}`; }
@@ -1001,26 +1107,44 @@
       state.dutyBlocks = normalizeDutyBlocks(state.dutyBlocks);
       if (JSON.stringify(state.dutyBlocks) !== prevBlocksJson) saveLocalState();
 
-      // 渲染整合「執勤中」與「閒置人員」總覽
+      // 渲染整合「執勤中 / 交接中」與「閒置人員」總覽＋自動/手動哨段控制
       const poolEl = document.getElementById('dutyPoolPanel');
       const poolBtn = document.getElementById('dutyTogglePoolBtn');
       if (poolBtn) poolBtn.className = `px-2 py-1 rounded-lg text-xs font-bold transition ${showDutyPoolPanel ? 'bg-emerald-600 text-white' : 'bg-[#2a2a2a] text-emerald-300'}`;
       if (poolEl) {
         poolEl.classList.toggle('hidden', !showDutyPoolPanel);
         if (showDutyPoolPanel) {
-          const { activeList, idleList } = computeDutyAndIdlePool(dayObj, inCampPpl);
+          const { activeList, idleList, clockState } = computeDutyAndIdlePool(dayObj, inCampPpl);
+          const handoverCount = activeList.filter(x => x.isHandover).length;
+          const modeBarHtml = `
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold ${clockState.phase === 'handovering' ? 'text-amber-300' : 'text-emerald-300'}">
+                  ${dutyShiftMode === 'auto' ? `自動：${escapeHtml(clockState.phaseLabel)}` : `手動鎖定：${escapeHtml(dutyManualShift)}`}
+                </span>
+                <span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button>
+                <select onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white">
+                  ${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}
+                </select>
+              </div>
+            </div>`;
           poolEl.innerHTML = `
+            ${modeBarHtml}
             <div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5">
               <div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div>
               <div class="text-[11px] text-gray-300">
-                執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人 ｜
+                執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人
+                ${handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜
                 閒置（在營未排） <span class="font-bold text-emerald-300">${idleList.length}</span> 人
               </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
               <div class="bg-[#121212] border border-sky-900/60 rounded-lg p-2">
-                <div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 (${activeList.length})</div>
-                ${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags }) => `<span class="px-2 py-0.5 rounded bg-sky-950/90 border border-sky-700/60 text-sky-100 text-[11px]" title="${escapeHtml(tags.join('、'))}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="text-sky-300/80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}
+                <div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 / 交接中 (${activeList.length})</div>
+                ${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags, isHandover }) => `<span class="px-2 py-0.5 rounded border text-[11px] ${isHandover ? 'bg-amber-950/80 border-amber-500/70 text-amber-100' : 'bg-sky-950/90 border-sky-700/60 text-sky-100'}" title="${escapeHtml(tags.join('、'))}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="opacity-80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}
               </div>
               <div class="bg-[#121212] border border-emerald-900/60 rounded-lg p-2">
                 <div class="text-[11px] font-bold text-emerald-300 mb-1.5">閒置人員 (${idleList.length})</div>
@@ -1089,13 +1213,23 @@
               return `<tr class="border-b border-[#242424]"><td class="py-1 font-bold text-gray-200">${rk}</td><td class="pr-2"><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','am','${rk}',this.value)" class="w-full bg-[#121212] border ${amM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,amVal)}</select></td><td><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','pm','${rk}',this.value)" class="w-full bg-[#121212] border ${pmM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,pmVal)}</select></td></tr>`;
             }).join('') + `</tbody></table></div>`;
         } else if (b.type === 'shifts') {
-          body = `<table class="w-full text-xs min-w-[420px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 text-left">時段</th><th class="text-left">安官</th><th class="text-left">哨長</th></tr></thead><tbody>` + SHIFTS.map(s => { const r = (dayObj.shifts[b.id]||{})[s]||{}; const oM = q && dutyPersonLabel(r.o,day).includes(q), lM = q && dutyPersonLabel(r.l,day).includes(q); if (oM) hits.push(`${s} 安官`); if (lM) hits.push(`${s} 哨長`); return `<tr class="border-b border-[#242424]"><td class="py-1 font-mono text-emerald-300">${s}</td><td><select ${editable?'':'disabled'} onchange="window.dutySetShift('${escapeHtml(b.id)}','${s}','o',this.value)" class="bg-[#121212] border ${oM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.o)}</select></td><td><select ${editable?'':'disabled'} onchange="window.dutySetShift('${escapeHtml(b.id)}','${s}','l',this.value)" class="bg-[#121212] border ${lM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.l)}</select></td></tr>`; }).join('') + `</tbody></table>`;
+          const clockState = getLocalHandoverState(new Date());
+          body = `<table class="w-full text-xs min-w-[420px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 text-left">時段</th><th class="text-left">安官</th><th class="text-left">哨長</th></tr></thead><tbody>` + SHIFTS.map(s => {
+            const r = (dayObj.shifts[b.id]||{})[s]||{};
+            const oM = q && dutyPersonLabel(r.o,day).includes(q), lM = q && dutyPersonLabel(r.l,day).includes(q);
+            if (oM) hits.push(`${s} 安官`); if (lM) hits.push(`${s} 哨長`);
+            const isPrimary = dutyShiftMode === 'auto' && s === clockState.primaryShift;
+            const isSecondary = dutyShiftMode === 'auto' && clockState.secondaryShift && s === clockState.secondaryShift;
+            const isManual = dutyShiftMode === 'manual' && s === dutyManualShift;
+            const rowCls = isPrimary ? 'bg-emerald-950/40' : isSecondary ? 'bg-amber-950/40' : isManual ? 'bg-sky-950/40' : '';
+            const badge = isPrimary ? '<span class="ml-1 px-1 py-0.5 rounded bg-emerald-700 text-white text-[10px]">執勤</span>' : isSecondary ? '<span class="ml-1 px-1 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">交接</span>' : isManual ? '<span class="ml-1 px-1 py-0.5 rounded bg-sky-700 text-white text-[10px]">手動</span>' : '';
+            return `<tr class="border-b border-[#242424] ${rowCls}"><td class="py-1 font-mono text-emerald-300">${s}${badge}</td><td><select ${editable?'':'disabled'} onchange="window.dutySetShift('${escapeHtml(b.id)}','${s}','o',this.value)" class="bg-[#121212] border ${oM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.o)}</select></td><td><select ${editable?'':'disabled'} onchange="window.dutySetShift('${escapeHtml(b.id)}','${s}','l',this.value)" class="bg-[#121212] border ${lM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.l)}</select></td></tr>`;
+          }).join('') + `</tbody></table>`;
         } else {
           const sr = dayObj.slots[b.id]||{}, cnt = b.count||1;
           body = `<div class="flex justify-end gap-1 mb-1"><button type="button" ${editable&&cnt>1?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',-1)" class="px-2 rounded bg-[#2a2a2a]">-</button><span class="text-[11px] text-gray-400">${cnt}格</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',1)" class="px-2 rounded bg-[#2a2a2a]">+</button></div>` + (b.periods||['單日']).map(p => `<div class="mb-1">${p!=='單日'?`<div class="text-[11px] text-gray-400">${escapeHtml(p)}</div>`:''}<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">` + Array.from({length:cnt},(_,k)=>{ const key=`${p}__${k}`, val=sr[key]||'', m=q&&dutyPersonLabel(val,day).includes(q); if(m) hits.push(p==='單日'?b.title:`${b.title}(${p})`); return `<select ${editable?'':'disabled'} onchange="window.dutySetSlot('${escapeHtml(b.id)}','${escapeHtml(key)}',this.value)" class="bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,val)}</select>`; }).join('') + `</div></div>`).join('');
         }
 
-        // 逐列偵測開關列（不含待命班）
         const rowDefs = getBlockColumnDetections(b, dayObj);
         const rowTogglesHtml = rowDefs.map(row => {
           const panelKey = `${b.id}::${row.key}`;
@@ -1214,7 +1348,7 @@
     document.getElementById('dutyAddSlotsBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增格位區塊標題（如：哨兵、器材）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'s_'+Date.now(),type:'slots',title:t.trim(),periods:['單日'],count:2}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{},selectTables:{}}; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyCopyPrevBtn').onclick = () => { if(!canEditDuty())return; const prev=state.dutyRecords[state.currentMonth]?.[state.dutyDay-1]; if(!prev)return showToast('前一日無勤務資料',true); state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]=JSON.parse(JSON.stringify(prev)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); showToast('已複製前日勤務'); };
-    document.getElementById('dutyCopyReportBtn').onclick = async () => { const meta=getMonthMeta(state.currentMonth),d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${r['c'+ci]||'-'}`).join(' / ')}`);});} else if(b.type==='select_table'){const sRec=dayObj.selectTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=sRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${dutyPersonLabel(r['c'+ci],d)||'-'}`).join(' / ')}`);});} else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
+    document.getElementById('dutyCopyReportBtn').onclick = async () => { const d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${r['c'+ci]||'-'}`).join(' / ')}`);});} else if(b.type==='select_table'){const sRec=dayObj.selectTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=sRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${dutyPersonLabel(r['c'+ci],d)||'-'}`).join(' / ')}`);});} else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
 
     function renderRosterTab() {
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
@@ -1263,7 +1397,7 @@
       loadLocalState();
       if (sessionRole === 'duty') { state.mode = 'duty'; state.activeTab = 'duty'; }
       else if (sessionRole === 'viewer') { state.mode = 'view'; state.activeTab = 'schedule'; }
-      applyRolePermissions(); renderAll(); startRealtimeListener();
+      applyRolePermissions(); renderAll(); startRealtimeListener(); startDutyShiftClock();
       showToast(`已以${sessionRole === 'admin' ? '管理員' : sessionRole === 'duty' ? '值星' : '檢視'}身分登入`);
     };
 
