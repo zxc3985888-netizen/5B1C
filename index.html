@@ -1243,14 +1243,22 @@
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
       tbody.innerHTML = state.soldiers.map((s, idx) => {
         const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
-        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" onclick="window.moveSoldier(${idx},-1)" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" onclick="window.moveSoldier(${idx},1)" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','rank',this.value)" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','name',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterComfortUsed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" onclick="window.adjustRosterComfortUsed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterComfortRemain('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" onclick="window.adjustRosterComfortRemain('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center"><button type="button" onclick="window.openEditSoldier('${escapeHtml(s.id)}')" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
+        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="-1" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="1" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" data-roster-act="rank" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.rank)}" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" data-roster-act="name" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.name)}" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center"><button type="button" data-roster-act="edit" data-sid="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
       }).join('');
+      tbody.querySelectorAll('button[data-roster-act]').forEach(btn => {
+        btn.onclick = () => {
+          const act = btn.dataset.rosterAct, sid = btn.dataset.sid, delta = Number(btn.dataset.delta || 0);
+          if (act === 'move') window.moveSoldier(Number(btn.dataset.idx), Number(btn.dataset.dir));
+          else if (act === 'owed') window.adjustRosterOwed(sid, delta);
+          else if (act === 'used') window.adjustRosterComfortUsed(sid, delta);
+          else if (act === 'remain') window.adjustRosterComfortRemain(sid, delta);
+          else if (act === 'edit') window.openEditSoldier(sid);
+        };
+      });
+      tbody.querySelectorAll('input[data-roster-act]').forEach(inp => {
+        inp.onchange = () => window.inlineEditSoldier(inp.dataset.sid, inp.dataset.rosterAct, inp.value);
+      });
     }
-    window.moveSoldier = (idx, dir) => { const t = idx + dir; if (!adminGuard() || t < 0 || t >= state.soldiers.length) return; const [m] = state.soldiers.splice(idx, 1); state.soldiers.splice(t, 0, m); scheduleCloudPush('schedule'); renderAll(); };
-    window.inlineEditSoldier = (id, field, val) => { if (!adminGuard()) return; const s = state.soldiers.find(x => x.id === id); if (s && val.trim()) { s[field] = val.trim(); scheduleCloudPush('schedule'); renderGrid(getMonthMeta(state.currentMonth)); } };
-    window.adjustRosterComfortUsed = (sid, delta) => { if (!adminGuard()) return; const yr = state.currentMonth.slice(0, 4); state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} }; state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta; scheduleCloudPush('schedule'); renderRosterTab(); };
-    window.adjustRosterComfortRemain = (sid, delta) => { if (!adminGuard()) return; const yr = state.currentMonth.slice(0, 4); state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} }; state.comfortAdjustments[yr].remain[sid] = (Number(state.comfortAdjustments[yr].remain[sid]) || 0) + delta; scheduleCloudPush('schedule'); renderRosterTab(); };
-    window.adjustRosterOwed = (sid, delta) => { if (!adminGuard()) return; state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {}; state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta; scheduleCloudPush('schedule'); renderRosterTab(); };
     function renderCodesTab() {
       const catNames = { leave: '休/例假', comfort: '慰/補假', duty_stay: '留守', duty_guard: '值星/衛哨', other_leave: '受訓/公假', incamp: '在營' };
       document.getElementById('codeListContainer').innerHTML = state.codes.map(c => `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 flex items-center justify-between gap-2"><div class="flex items-center gap-2.5"><div class="px-3 py-1 rounded-full text-xs font-bold min-w-[58px] text-center" style="background:${c.bg};color:${c.text};">${escapeHtml(c.label)}</div><div><div class="text-xs text-gray-200 font-bold">${catNames[c.category] || c.category}</div><div class="text-[10px] text-gray-500">${c.isComfort ? '平日計入年已休慰 +1' : '一般代碼'}</div></div></div><button type="button" onclick="window.openEditCode('${escapeHtml(c.id)}')" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] text-xs text-gray-200">編輯</button></div>`).join('');
@@ -1417,6 +1425,32 @@
       };
       openModal('singleCellModal');
     }
+    window.adjustModalOwed = (sid, delta) => {
+      if (!adminGuard()) return;
+      state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {};
+      state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      window.onNameClick(sid);
+      if (state.activeTab === 'roster') renderRosterTab();
+    };
+    window.adjustModalComfortUsed = (sid, delta) => {
+      if (!adminGuard()) return;
+      const yr = state.currentMonth.slice(0, 4);
+      state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
+      state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      window.onNameClick(sid);
+      if (state.activeTab === 'roster') renderRosterTab();
+    };
+    window.adjustModalComfortRemain = (sid, delta) => {
+      if (!adminGuard()) return;
+      const yr = state.currentMonth.slice(0, 4);
+      state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
+      state.comfortAdjustments[yr].remain[sid] = (Number(state.comfortAdjustments[yr].remain[sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      window.onNameClick(sid);
+      if (state.activeTab === 'roster') renderRosterTab();
+    };
     window.onNameClick = (sid) => {
       const s = state.soldiers.find(x => x.id === sid);
       if (!s) return;
@@ -1424,15 +1458,57 @@
       const meta = getMonthMeta(state.currentMonth), st = calcSoldierStats(s, state.currentMonth), rec = state.records?.[state.currentMonth]?.[sid] || {};
       const counts = {};
       meta.days.forEach(d => { const k = rec[d.day] || 'incamp'; counts[k] = (counts[k] || 0) + 1; });
+      const fmtSign = (n) => (n > 0 ? `+${n}` : String(n));
       document.getElementById('pdName').textContent = `${s.rank} ${s.name}`;
-      document.getElementById('pdSubtitle').textContent = `${meta.rocYear}年${meta.month}月 個人休假與積欠摘要`;
+      document.getElementById('pdSubtitle').textContent = `${meta.rocYear}年${meta.month}月 個人休假統計摘要`;
       document.getElementById('pdContent').innerHTML = `
-        <div class="grid grid-cols-3 gap-2 text-center text-xs">
-          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">上月積欠</div><div class="text-base font-bold text-white">${st.prevOwed}</div></div>
-          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">本月積欠</div><div class="text-base font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</div></div>
-          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">年未慰</div><div class="text-base font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-cyan-300'}">${st.yrComfortRemain}</div></div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3">
+            <div class="text-gray-400">上月結轉積欠</div>
+            <div class="text-lg font-bold text-white mt-0.5">${st.prevOwed} 天</div>
+          </div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3">
+            <div class="text-gray-400">本月積欠假</div>
+            <div class="text-lg font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'} mt-0.5">${st.owed} 天</div>
+          </div>
         </div>
-        <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 text-xs space-y-1">
+        <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <span class="text-gray-300 font-bold">積欠假微調</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="window.adjustModalOwed('${escapeHtml(s.id)}',-1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+            <span class="min-w-[28px] text-center font-bold text-white">${fmtSign(st.adj)}</span>
+            <button type="button" onclick="window.adjustModalOwed('${escapeHtml(s.id)}',1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3">
+            <div class="text-gray-400">年應休慰</div>
+            <div class="text-lg font-bold text-cyan-400 mt-0.5">${s.annualComfort} 天</div>
+          </div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3">
+            <div class="text-gray-400">年已休慰 / 年未休慰</div>
+            <div class="text-lg font-bold text-white mt-0.5">${st.yrComfortUsed} / <span class="${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</span> 天</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3 py-2 flex items-center justify-between gap-1.5">
+            <span class="text-cyan-300 font-bold">已慰微調</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+              <span class="min-w-[22px] text-center font-bold text-cyan-300">${fmtSign(st.comfortUsedAdj)}</span>
+              <button type="button" onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+            </div>
+          </div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3 py-2 flex items-center justify-between gap-1.5">
+            <span class="text-emerald-300 font-bold">未慰微調</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+              <span class="min-w-[22px] text-center font-bold text-emerald-300">${fmtSign(st.comfortRemainAdj)}</span>
+              <button type="button" onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5 text-xs space-y-1">
           <div class="text-gray-400 font-bold">本月代碼統計</div>
           <div class="flex flex-wrap gap-1.5">` + Object.entries(counts).map(([k, v]) => {
             const c = getCodeObj(k);
