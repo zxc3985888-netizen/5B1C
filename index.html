@@ -55,16 +55,44 @@
 </head>
 <body class="flex flex-col bg-[#121212] text-gray-200" style="height: 100dvh; min-height: 100dvh;">
 
-  <!-- 登入 / 審核閘門 / 三身分密碼驗證遮罩 -->
+  <!-- 登入 / 自助註冊 / 審核閘門 / 三身分密碼驗證遮罩 -->
   <div id="authGate" class="fixed inset-0 z-50 bg-[#0e0e0e] flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-[#1e1e1e] border border-[#333] rounded-2xl p-5 space-y-4 shadow-2xl">
       <div>
         <h2 class="text-base font-bold text-white">特戰第五大隊第一中隊專屬系統</h2>
         <p id="authSubtitle" class="text-xs text-gray-400 mt-1">請先使用 Google 帳號登入並經站長同意</p>
       </div>
+
+      <!-- 步驟 1：Google 登入 -->
       <div id="authStepLogin" class="space-y-2.5">
         <button id="googleLoginBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-white text-black text-xs font-bold hover:bg-gray-200 transition">使用 Google 帳號登入</button>
+        <p class="text-[11px] text-gray-500 text-center">首次登入將自動建立申請流程，可於下一步填寫單位資料與申請身分</p>
       </div>
+
+      <!-- 步驟 2：首次登入自助註冊申請 -->
+      <div id="authStepRegister" class="hidden space-y-3">
+        <div class="text-[11px] text-sky-300 bg-sky-950/40 border border-sky-700/40 rounded-lg px-3 py-2">
+          首次登入帳號：<span id="regEmailText" class="font-semibold break-all"></span>
+        </div>
+        <div class="space-y-2">
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">階級與姓名</label>
+            <input id="regNameInput" type="text" placeholder="例如：上兵 王小明" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">申請身分</label>
+            <select id="regRoleSelect" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+              <option value="viewer">檢視人員（僅查看排假與勤務）</option>
+              <option value="duty">值星人員（可排勤務課表）</option>
+              <option value="admin">管理員（完整權限）</option>
+            </select>
+          </div>
+          <button id="submitRegisterBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">送出授權申請</button>
+        </div>
+        <button id="regLogoutBtn" type="button" class="w-full py-2 rounded-xl bg-[#2a2a2a] hover:bg-[#363636] text-xs font-bold text-gray-300">登出切換帳號</button>
+      </div>
+
+      <!-- 步驟 3：等待站長審核 -->
       <div id="authStepPending" class="hidden space-y-3">
         <div class="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200 space-y-1">
           <div class="font-bold">等待站長同意授權</div>
@@ -76,6 +104,8 @@
           <button id="pendingLogoutBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-900/60 hover:bg-rose-800 text-xs font-bold text-rose-100">登出</button>
         </div>
       </div>
+
+      <!-- 步驟 4：已核准，輸入身分密碼驗證 -->
       <div id="authStepRole" class="hidden space-y-3">
         <div class="text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-700/40 rounded-lg px-3 py-2">
           已核准帳號：<span id="approvedEmailText" class="font-semibold"></span>
@@ -729,6 +759,7 @@
       const gate = document.getElementById('authGate');
       if (gate) { gate.classList.remove('hidden'); gate.style.display = ''; }
       document.getElementById('authStepLogin').classList.toggle('hidden', step !== 'login');
+      document.getElementById('authStepRegister').classList.toggle('hidden', step !== 'register');
       document.getElementById('authStepPending').classList.toggle('hidden', step !== 'pending');
       document.getElementById('authStepRole').classList.toggle('hidden', step !== 'role');
       if (msg) document.getElementById('authSubtitle').textContent = msg;
@@ -741,14 +772,18 @@
       try {
         const snap = await getDoc(reqRef);
         if (!snap.exists()) {
-          await setDoc(reqRef, { uid: user.uid, email: user.email || '', name: user.displayName || '', status: 'pending', role: 'viewer', createdAt: serverTimestamp() });
-          document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`; document.getElementById('pendingStatusText').textContent = '已送出訪問申請，請等待站長核准。';
-          showAuthStep('pending', '已送出申請'); return;
+          document.getElementById('regEmailText').textContent = user.email || user.uid;
+          document.getElementById('regNameInput').value = user.displayName || '';
+          document.getElementById('regRoleSelect').value = 'viewer';
+          showAuthStep('register', '首次登入，請填寫申請資料');
+          return;
         }
         const data = snap.data();
         if (data.status !== 'approved') {
-          document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`; document.getElementById('pendingStatusText').textContent = `目前狀態：${data.status || 'pending'}`;
-          showAuthStep('pending', '尚未通過站長同意'); return;
+          document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`;
+          document.getElementById('pendingStatusText').textContent = `目前狀態：${data.status || 'pending'}（申請身分：${data.role || 'viewer'}）`;
+          showAuthStep('pending', '尚未通過站長同意');
+          return;
         }
         accountRole = data.role === 'admin' ? 'admin' : data.role === 'duty' ? 'duty' : 'viewer';
         await loadAuthConfig();
@@ -762,6 +797,28 @@
         showAuthStep('pending', '審核檢查失敗');
       }
     }
+
+    document.getElementById('submitRegisterBtn').onclick = async () => {
+      if (!currentUser || !db) return;
+      const name = document.getElementById('regNameInput').value.trim();
+      const role = document.getElementById('regRoleSelect').value || 'viewer';
+      if (!name) return showToast('請填寫階級與姓名', true);
+      try {
+        await setDoc(doc(db, 'access_requests', currentUser.uid), {
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          name,
+          status: 'pending',
+          role,
+          createdAt: serverTimestamp()
+        });
+        showToast('已送出授權申請，請等待站長核准');
+        checkAccessAndGate(currentUser);
+      } catch (err) {
+        console.error(err);
+        showToast('送出申請失敗，請檢查網路或 Firestore 規則', true);
+      }
+    };
 
     async function loadAccessRequests() {
       const box = document.getElementById('accessRequestList'); if (!box || !db) return;
@@ -1429,7 +1486,14 @@
       try { await signOut(auth); } catch {}
       showAuthStep('login', '已登出，請重新登入切換身分');
     };
-    document.getElementById('logoutBtn').onclick = handleLogout; document.getElementById('pendingLogoutBtn').onclick = handleLogout; document.getElementById('roleLogoutBtn').onclick = handleLogout;
+    document.getElementById('logoutBtn').onclick = handleLogout;
+    document.getElementById('regLogoutBtn').onclick = handleLogout;
+    document.getElementById('pendingLogoutBtn').onclick = handleLogout;
+    document.getElementById('roleLogoutBtn').onclick = handleLogout;
+
+    document.getElementById('rolePasswordInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('verifyRoleBtn').click();
+    });
 
     document.getElementById('verifyRoleBtn').onclick = () => {
       const pwd = document.getElementById('rolePasswordInput').value;
