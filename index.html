@@ -409,7 +409,7 @@
 
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
     import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
@@ -1332,14 +1332,13 @@
         const code = err?.code || 'unknown';
         console.error('Google login error:', err);
         if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-          await signInWithRedirect(auth, provider);
+          showToast('瀏覽器阻擋登入視窗，請改用 Safari / Chrome 一般分頁開啟並允許彈出視窗', true);
           return;
         }
         showToast(`Google 登入失敗（${code}）`, true);
       }
     }
     document.getElementById('googleLoginBtn').onclick = startGoogleLogin;
-    if (auth) getRedirectResult(auth).catch((err) => { if (err?.code) showToast(`重新導向登入失敗（${err.code}）`, true); });
 
     document.getElementById('recheckAuthBtn').onclick = () => { if (currentUser) checkAccessAndGate(currentUser); };
 
