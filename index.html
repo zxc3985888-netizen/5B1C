@@ -171,6 +171,26 @@
           <div>已核准帳號：<span id="approvedEmailText" class="font-semibold"></span></div>
           <div id="approvedProfileText" class="text-emerald-200/80"></div>
         </div>
+
+        <!-- 打通行碼前：Google 帳號可補設帳號密碼與級職姓名 -->
+        <div id="preRoleSetupBox" class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-amber-300">進入前補設資料（選填）</span>
+            <button id="togglePreRoleSetupBtn" type="button" class="text-[11px] text-emerald-400 hover:underline">展開 / 收合</button>
+          </div>
+          <div id="preRoleSetupBody" class="space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="preRoleRankInput" type="text" placeholder="級職（如：上士）" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white" />
+              <input id="preRoleNameInput" type="text" placeholder="姓名（如：王大明）" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            </div>
+            <div id="preRoleCredFields" class="grid grid-cols-2 gap-2">
+              <input id="preRoleUsernameInput" type="text" placeholder="自訂帳號（免填 @）" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white" />
+              <input id="preRolePasswordInput" type="password" placeholder="密碼（至少 6 碼）" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            </div>
+            <button id="savePreRoleSetupBtn" type="button" class="w-full py-1.5 rounded-lg bg-[#2d2d2d] hover:bg-[#3a3a3a] text-emerald-300 border border-emerald-700/50 text-xs font-bold transition">儲存級職姓名／綁定帳密</button>
+          </div>
+        </div>
+
         <div class="space-y-2">
           <label class="block text-xs font-bold text-gray-300">輸入檢視、值星或管理員通行碼</label>
           <input id="rolePasswordInput" type="password" autocomplete="current-password" placeholder="請輸入通行碼" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
@@ -793,6 +813,57 @@
       return { hasPassword: providers.includes('password'), hasGoogle: providers.includes('google.com'), providers };
     }
 
+    function syncPreRoleSetupUI(user) {
+      const prov = getProviderSummary(user);
+      const docData = currentAccessDoc || {};
+      document.getElementById('preRoleRankInput').value = docData.rank || '';
+      document.getElementById('preRoleNameInput').value = docData.name || user?.displayName || '';
+      document.getElementById('preRoleUsernameInput').value = docData.username || extractUsernameFromEmail(user?.email || '') || '';
+      document.getElementById('preRolePasswordInput').value = '';
+      document.getElementById('preRoleCredFields').classList.toggle('hidden', prov.hasPassword);
+      document.getElementById('preRoleSetupBody').classList.remove('hidden');
+    }
+
+    document.getElementById('togglePreRoleSetupBtn').onclick = () => {
+      document.getElementById('preRoleSetupBody').classList.toggle('hidden');
+    };
+
+    document.getElementById('savePreRoleSetupBtn').onclick = async () => {
+      if (!currentUser) return;
+      const rank = document.getElementById('preRoleRankInput').value.trim();
+      const name = document.getElementById('preRoleNameInput').value.trim();
+      const username = normalizeUsername(document.getElementById('preRoleUsernameInput').value);
+      const pwd = document.getElementById('preRolePasswordInput').value;
+      const prov = getProviderSummary(currentUser);
+
+      try {
+        if (!prov.hasPassword && (username || pwd)) {
+          if (!username || username.length < 3) return showToast('自訂帳號至少 3 個英數字', true);
+          if (!pwd || pwd.length < 6) return showToast('密碼至少 6 碼', true);
+          const cred = EmailAuthProvider.credential(usernameToVirtualEmail(username), pwd);
+          const res = await linkWithCredential(currentUser, cred);
+          currentUser = res.user;
+        }
+        const patch = {
+          rank, name,
+          providers: getProviderSummary(currentUser).providers,
+          updatedAt: serverTimestamp()
+        };
+        if (username) patch.username = username;
+        await setDoc(doc(db, 'access_requests', currentUser.uid), patch, { merge: true });
+        currentAccessDoc = { ...(currentAccessDoc || {}), ...patch };
+        const profileLabel = `${currentAccessDoc.rank || '未填級職'} ${currentAccessDoc.name || currentUser.displayName || '未填姓名'}${currentAccessDoc.username ? `（帳號：${currentAccessDoc.username}）` : ''}`;
+        document.getElementById('approvedEmailText').textContent = `${currentAccessDoc.username || currentUser.email || currentUser.uid} (${accountRole})`;
+        document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
+        syncPreRoleSetupUI(currentUser);
+        showToast('已儲存級職姓名與帳號密碼');
+      } catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/email-already-in-use' || code === 'auth/credential-already-in-use') showToast('此自訂帳號已被其他帳號使用', true);
+        else showToast(`儲存失敗（${code || 'unknown'}）`, true);
+      }
+    };
+
     async function checkAccessAndGate(user) {
       currentUser = user;
       stopRealtimeListener();
@@ -816,6 +887,7 @@
           const profileLabel = `${currentAccessDoc.rank ? currentAccessDoc.rank + ' ' : ''}${currentAccessDoc.name || user.displayName || '最高管理員'}`;
           document.getElementById('approvedEmailText').textContent = `${currentAccessDoc.username || user.email || user.uid} (super admin)`;
           document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
+          syncPreRoleSetupUI(user);
           document.getElementById('rolePasswordInput').value = '';
           showAuthStep('role', '最高管理員已通過審核，請輸入通行碼');
           return;
@@ -860,6 +932,7 @@
         await loadAuthConfig();
         document.getElementById('approvedEmailText').textContent = `${currentAccessDoc.username || user.email || user.uid} (${accountRole})`;
         document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
+        syncPreRoleSetupUI(user);
         document.getElementById('rolePasswordInput').value = '';
         showAuthStep('role', '請輸入對應身分通行碼');
       } catch (err) {
