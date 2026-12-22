@@ -802,7 +802,7 @@
         console.error(err);
         dirty[scope] = true;
         setSyncStatus('error', '待重試同步');
-        if (showMsg) showToast('雲端寫入失敗，已排入重試佇列', true);
+        showToast(scope === 'duty' ? `勤務同步被拒或失敗（${err?.code || 'permission/network'}）` : '雲端寫入失敗，已排入重試佇列', true);
         return false;
       } finally {
         pushing[scope] = false;
@@ -935,13 +935,16 @@
         dutyReady = true;
         if (snap.exists()) {
           const d = snap.data();
-          if (!pushing.duty && !dirty.duty) applyRemoteDuty(d);
+          if (!pushing.duty) {
+            dirty.duty = false;
+            applyRemoteDuty(d);
+          }
           state.lastSyncAt = Date.now();
           setSyncStatus('live', '已連線即時同步');
         } else if (leaveReady && dutyReady && hasLocalCache && isAdmin()) {
           document.getElementById('cloudUploadBanner')?.classList.remove('hidden');
         }
-      }, () => setSyncStatus('offline', '權限不足或離線'));
+      }, (err) => { console.warn('duty snapshot err:', err); setSyncStatus('offline', '權限不足或離線'); });
 
       retryTimer = setInterval(() => {
         if (!currentUser || sessionRole === 'none') return;
@@ -1345,13 +1348,15 @@
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = mode === 'manual' ? 'manual' : (mode === 'auto' ? 'auto' : 'idle');
       if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
-      scheduleCloudPush('duty');
+      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
+      pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     window.setDutyManualShift = (shift) => {
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = 'manual'; dutyManualShift = shift;
-      scheduleCloudPush('duty');
+      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
+      pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
