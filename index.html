@@ -1379,6 +1379,285 @@
     window.addEventListener('beforeunload', () => { if (hasDirtySync && currentUser) { saveLocalState(); pushToCloud(pendingPushScope, false); } });
     startDutyShiftClock();
 
+
+    // === 補齊：人名彈窗、單格/批次/假日/人員/代碼/帳號綁定/匯出備份/報表複製事件 ===
+    let currentDetailSoldierId = null;
+    function openSingleCellModal(sid, day) {
+      if (!adminGuard()) return;
+      const s = state.soldiers.find(x => x.id === sid);
+      if (!s) return;
+      const meta = getMonthMeta(state.currentMonth);
+      const cur = getCell(sid, day);
+      document.getElementById('scTitle').textContent = `${s.rank}${s.name} · ${meta.month}/${day}`;
+      document.getElementById('scSubtitle').textContent = `目前：${getCodeObj(cur)?.label || '在營'}`;
+      const pal = document.getElementById('scPalette');
+      pal.innerHTML = '';
+      state.codes.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `py-2 px-2 rounded-lg text-xs font-bold border ${cur === c.id ? 'ring-2 ring-white border-white' : 'border-transparent'}`;
+        btn.style.backgroundColor = c.bg; btn.style.color = c.text; btn.textContent = c.label;
+        btn.onclick = () => { setCell(sid, day, c.id); closeModal('singleCellModal'); scheduleCloudPush('schedule'); renderAll(); };
+        pal.appendChild(btn);
+      });
+      const clr = document.createElement('button');
+      clr.type = 'button';
+      clr.className = 'py-2 px-2 rounded-lg text-xs font-bold bg-[#2d2d2d] text-gray-200 border border-[#444]';
+      clr.textContent = '清除(在營)';
+      clr.onclick = () => { setCell(sid, day, ''); closeModal('singleCellModal'); scheduleCloudPush('schedule'); renderAll(); };
+      pal.appendChild(clr);
+      document.getElementById('scCustomInput').value = cur.startsWith('custom:') ? cur.slice(7).split('|')[0] : '';
+      document.getElementById('scCustomBg').value = cur.startsWith('custom:') && isHexColor(cur.slice(7).split('|')[1]) ? cur.slice(7).split('|')[1] : '#64748b';
+      document.getElementById('scCustomApplyBtn').onclick = () => {
+        const lbl = document.getElementById('scCustomInput').value.trim();
+        const bg = document.getElementById('scCustomBg').value || '#64748b';
+        if (!lbl) return showToast('請輸入自訂選項文字', true);
+        setCell(sid, day, `custom:${lbl}|${bg}`);
+        closeModal('singleCellModal'); scheduleCloudPush('schedule'); renderAll();
+      };
+      openModal('singleCellModal');
+    }
+    window.onNameClick = (sid) => {
+      const s = state.soldiers.find(x => x.id === sid);
+      if (!s) return;
+      currentDetailSoldierId = sid;
+      const meta = getMonthMeta(state.currentMonth), st = calcSoldierStats(s, state.currentMonth), rec = state.records?.[state.currentMonth]?.[sid] || {};
+      const counts = {};
+      meta.days.forEach(d => { const k = rec[d.day] || 'incamp'; counts[k] = (counts[k] || 0) + 1; });
+      document.getElementById('pdName').textContent = `${s.rank} ${s.name}`;
+      document.getElementById('pdSubtitle').textContent = `${meta.rocYear}年${meta.month}月 個人休假與積欠摘要`;
+      document.getElementById('pdContent').innerHTML = `
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">上月積欠</div><div class="text-base font-bold text-white">${st.prevOwed}</div></div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">本月積欠</div><div class="text-base font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</div></div>
+          <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2"><div class="text-gray-400">年未慰</div><div class="text-base font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-cyan-300'}">${st.yrComfortRemain}</div></div>
+        </div>
+        <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 text-xs space-y-1">
+          <div class="text-gray-400 font-bold">本月代碼統計</div>
+          <div class="flex flex-wrap gap-1.5">` + Object.entries(counts).map(([k, v]) => {
+            const c = getCodeObj(k);
+            return `<span class="px-2 py-0.5 rounded-full font-bold" style="background:${c?.bg||'#2d2d2d'};color:${c?.text||'#e5e7eb'}">${escapeHtml(c?.label||'在營')} ${v}</span>`;
+          }).join('') + `</div>
+        </div>`;
+      openModal('personDetailModal');
+    };
+    document.getElementById('pdEditBtn').onclick = () => { closeModal('personDetailModal'); if (currentDetailSoldierId) window.openEditSoldier(currentDetailSoldierId); };
+    const openAddSoldier = () => {
+      if (!adminGuard()) return;
+      document.getElementById('soldierModalTitle').textContent = '新增人員';
+      document.getElementById('editSoldierId').value = '';
+      document.getElementById('sRank').value = '上兵';
+      document.getElementById('sName').value = '';
+      document.getElementById('sEntitled').value = '10';
+      document.getElementById('sPrevOwed').value = '0';
+      document.getElementById('sAnnualComfort').value = '7';
+      document.getElementById('sHistComfort').value = '0';
+      document.getElementById('deleteSoldierBtn').classList.add('hidden');
+      openModal('soldierModal');
+    };
+    window.openEditSoldier = (sid) => {
+      if (!adminGuard()) return;
+      const s = state.soldiers.find(x => x.id === sid);
+      if (!s) return;
+      document.getElementById('soldierModalTitle').textContent = `編輯人員 · ${s.rank}${s.name}`;
+      document.getElementById('editSoldierId').value = s.id;
+      document.getElementById('sRank').value = s.rank;
+      document.getElementById('sName').value = s.name;
+      document.getElementById('sEntitled').value = s.entitled ?? 10;
+      document.getElementById('sPrevOwed').value = s.prevOwed ?? 0;
+      document.getElementById('sAnnualComfort').value = s.annualComfort ?? 0;
+      document.getElementById('sHistComfort').value = s.histComfort ?? 0;
+      const delBtn = document.getElementById('deleteSoldierBtn');
+      delBtn.classList.remove('hidden');
+      delBtn.onclick = () => {
+        if (!confirm(`確定要刪除 ${s.rank}${s.name}？`)) return;
+        state.soldiers = state.soldiers.filter(x => x.id !== s.id);
+        closeModal('soldierModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已刪除人員');
+      };
+      openModal('soldierModal');
+    };
+    document.getElementById('addSoldierTopBtn').onclick = openAddSoldier;
+    document.getElementById('addSoldierRosterBtn').onclick = openAddSoldier;
+    document.getElementById('soldierForm').onsubmit = (e) => {
+      e.preventDefault(); if (!adminGuard()) return;
+      const id = document.getElementById('editSoldierId').value;
+      const payload = {
+        rank: document.getElementById('sRank').value.trim(),
+        name: document.getElementById('sName').value.trim(),
+        entitled: Number(document.getElementById('sEntitled').value) || 0,
+        prevOwed: Number(document.getElementById('sPrevOwed').value) || 0,
+        annualComfort: Number(document.getElementById('sAnnualComfort').value) || 0,
+        histComfort: Number(document.getElementById('sHistComfort').value) || 0,
+      };
+      if (!payload.rank || !payload.name) return;
+      if (id) { const s = state.soldiers.find(x => x.id === id); if (s) Object.assign(s, payload); }
+      else state.soldiers.push({ id: 'p_' + Date.now(), ...payload });
+      closeModal('soldierModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已儲存人員資料');
+    };
+    document.getElementById('addCodeBtn').onclick = () => {
+      if (!adminGuard()) return;
+      document.getElementById('codeModalTitle').textContent = '新增假別代碼';
+      document.getElementById('editCodeKey').value = '';
+      document.getElementById('cLabel').value = '';
+      document.getElementById('cCategory').value = 'other_leave';
+      document.getElementById('cBg').value = '#a78bfa';
+      document.getElementById('cText').value = '#1e1b4b';
+      document.getElementById('cIsComfort').checked = false;
+      document.getElementById('deleteCodeBtn').classList.add('hidden');
+      openModal('codeModal');
+    };
+    window.openEditCode = (cid) => {
+      if (!adminGuard()) return;
+      const c = state.codes.find(x => x.id === cid);
+      if (!c) return;
+      document.getElementById('codeModalTitle').textContent = `編輯假別 · ${c.label}`;
+      document.getElementById('editCodeKey').value = c.id;
+      document.getElementById('cLabel').value = c.label;
+      document.getElementById('cCategory').value = c.category || 'other_leave';
+      document.getElementById('cBg').value = c.bg || '#64748b';
+      document.getElementById('cText').value = c.text || '#ffffff';
+      document.getElementById('cIsComfort').checked = !!c.isComfort;
+      const delBtn = document.getElementById('deleteCodeBtn');
+      delBtn.classList.remove('hidden');
+      delBtn.onclick = () => { state.codes = state.codes.filter(x => x.id !== c.id); closeModal('codeModal'); scheduleCloudPush('schedule'); renderAll(); };
+      openModal('codeModal');
+    };
+    document.getElementById('codeForm').onsubmit = (e) => {
+      e.preventDefault(); if (!adminGuard()) return;
+      const id = document.getElementById('editCodeKey').value;
+      const obj = { id: id || ('code_' + Date.now()), label: document.getElementById('cLabel').value.trim(), category: document.getElementById('cCategory').value, bg: document.getElementById('cBg').value, text: document.getElementById('cText').value, isComfort: document.getElementById('cIsComfort').checked };
+      if (!obj.label) return;
+      if (id) { const idx = state.codes.findIndex(x => x.id === id); if (idx >= 0) state.codes[idx] = obj; }
+      else state.codes.push(obj);
+      closeModal('codeModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已儲存假別代碼');
+    };
+    document.getElementById('btnSingleToggle').onclick = () => { if (!adminGuard()) return; state.singleMode = !state.singleMode; renderModeUI(); renderBrushPalette(); };
+    document.getElementById('quickCodesBtn').onclick = () => { if (!adminGuard()) return; state.activeTab = 'codes'; renderTabs(); renderCodesTab(); };
+    document.getElementById('openBatchBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const meta = getMonthMeta(state.currentMonth);
+      document.getElementById('batchStart').max = meta.daysInMonth; document.getElementById('batchEnd').max = meta.daysInMonth;
+      document.getElementById('batchStart').value = 1; document.getElementById('batchEnd').value = Math.min(5, meta.daysInMonth);
+      document.getElementById('batchRosterList').innerHTML = state.soldiers.map(s => `<label class="flex items-center gap-1.5 text-xs text-gray-200 cursor-pointer"><input type="checkbox" class="batch-sid" value="${escapeHtml(s.id)}" checked />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`).join('');
+      document.getElementById('batchCodeSelect').innerHTML = `<option value="">清除(在營)</option>` + state.codes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('');
+      openModal('batchModal');
+    };
+    document.getElementById('batchSelectAll').onclick = () => document.querySelectorAll('.batch-sid').forEach(cb => cb.checked = true);
+    document.getElementById('batchSelectNone').onclick = () => document.querySelectorAll('.batch-sid').forEach(cb => cb.checked = false);
+    document.getElementById('applyBatchBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const sids = [...document.querySelectorAll('.batch-sid:checked')].map(cb => cb.value);
+      const start = Math.max(1, Number(document.getElementById('batchStart').value) || 1);
+      const end = Math.max(start, Number(document.getElementById('batchEnd').value) || start);
+      const codeId = document.getElementById('batchCodeSelect').value;
+      const onlyWk = document.getElementById('batchOnlyWeekend').checked;
+      const meta = getMonthMeta(state.currentMonth);
+      sids.forEach(sid => {
+        meta.days.forEach(d => {
+          if (d.day < start || d.day > end) return;
+          if (onlyWk && !(d.isWeekend || d.isHoliday)) return;
+          setCell(sid, d.day, codeId);
+        });
+      });
+      closeModal('batchModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已完成區間批次套用');
+    };
+    document.getElementById('openHolidayBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const meta = getMonthMeta(state.currentMonth), curSet = new Set(state.holidays[state.currentMonth] || []);
+      document.getElementById('holidaySubtitle').textContent = `${meta.rocYear}年${meta.month}月（共 ${meta.daysInMonth} 天）`;
+      document.getElementById('holidayGrid').innerHTML = meta.days.map(d => `<button type="button" data-hday="${d.day}" class="hday-btn py-1.5 rounded-lg text-xs font-bold border ${curSet.has(d.day) ? 'bg-amber-500 text-black border-amber-300' : 'bg-[#121212] text-gray-300 border-[#3a3a3a]'}">${d.day}</button>`).join('');
+      document.querySelectorAll('.hday-btn').forEach(btn => { btn.onclick = () => { btn.classList.toggle('bg-amber-500'); btn.classList.toggle('text-black'); btn.classList.toggle('border-amber-300'); btn.classList.toggle('bg-[#121212]'); btn.classList.toggle('text-gray-300'); btn.classList.toggle('border-[#3a3a3a]'); }; });
+      openModal('holidayModal');
+    };
+    document.getElementById('saveHolidaysBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const days = [...document.querySelectorAll('.hday-btn.bg-amber-500')].map(b => Number(b.dataset.hday));
+      state.holidays[state.currentMonth] = days;
+      if (document.getElementById('holidayAutoFill').checked) {
+        days.forEach(d => state.soldiers.forEach(s => setCell(s.id, d, 'rest')));
+      }
+      closeModal('holidayModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已儲存國定假日設定');
+    };
+    document.getElementById('autoRestOffDaysBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const meta = getMonthMeta(state.currentMonth);
+      if (!confirm(`確定將 ${meta.rocYear}年${meta.month}月 的例假日／國定假日空白格一鍵填入「休.例假」？`)) return;
+      meta.days.forEach(d => { if (d.isWeekend || d.isHoliday) state.soldiers.forEach(s => { if (!getCell(s.id, d.day)) setCell(s.id, d.day, 'rest'); }); });
+      scheduleCloudPush('schedule'); renderAll(); showToast('已完成例假一鍵排休');
+    };
+    document.getElementById('openAccountLinkBtn').onclick = () => {
+      if (!currentUser) return;
+      const prov = getProviderSummary(currentUser);
+      document.getElementById('accountProvidersBox').innerHTML = `<div>UID：<code>${escapeHtml(currentUser.uid)}</code></div><div>已綁定：${prov.providers.join('、') || '無'}</div><div>身分：${accountRole}</div>`;
+      document.getElementById('linkGoogleSection').classList.toggle('hidden', prov.hasGoogle);
+      document.getElementById('linkUsernameInput').value = currentAccessDoc?.username || extractUsernameFromEmail(currentUser.email || '') || '';
+      document.getElementById('profileRankInput').value = currentAccessDoc?.rank || '';
+      document.getElementById('profileNameInput').value = currentAccessDoc?.name || currentUser.displayName || '';
+      openModal('accountLinkModal');
+    };
+    document.getElementById('linkGoogleBtn').onclick = async () => {
+      if (!currentUser) return;
+      try { const res = await linkWithPopup(currentUser, new GoogleAuthProvider()); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { providers: getProviderSummary(currentUser).providers, email: currentUser.email || '' }, { merge: true }); showToast('已綁定 Google 帳號'); closeModal('accountLinkModal'); }
+      catch (err) { showToast(`綁定失敗（${err?.code || 'unknown'}）`, true); }
+    };
+    document.getElementById('linkPasswordForm').onsubmit = async (e) => {
+      e.preventDefault(); if (!currentUser) return;
+      const u = normalizeUsername(document.getElementById('linkUsernameInput').value), p = document.getElementById('linkPasswordInput').value;
+      if (u.length < 3 || p.length < 6) return showToast('帳號至少3碼、密碼至少6碼', true);
+      try { const res = await linkWithCredential(currentUser, EmailAuthProvider.credential(usernameToVirtualEmail(u), p)); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { username: u, providers: getProviderSummary(currentUser).providers }, { merge: true }); showToast('已設定自訂帳密'); closeModal('accountLinkModal'); }
+      catch (err) { showToast(`設定失敗（${err?.code || 'unknown'}）`, true); }
+    };
+    document.getElementById('profileUpdateForm').onsubmit = async (e) => {
+      e.preventDefault(); if (!currentUser) return;
+      const rank = document.getElementById('profileRankInput').value.trim(), name = document.getElementById('profileNameInput').value.trim();
+      await setDoc(doc(db, 'access_requests', currentUser.uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true });
+      currentAccessDoc = { ...(currentAccessDoc || {}), rank, name }; showToast('已更新級職與姓名'); closeModal('accountLinkModal');
+    };
+    document.getElementById('savePasswordsBtn').onclick = async () => {
+      if (!adminGuard() || !authConfigDocRef) return;
+      const v = document.getElementById('newViewerPwdInput').value.trim() || authConfigPasswords.viewer;
+      const d = document.getElementById('newDutyPwdInput').value.trim() || authConfigPasswords.duty;
+      const a = document.getElementById('newAdminPwdInput').value.trim() || authConfigPasswords.admin;
+      await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true });
+      authConfigPasswords = { viewer: v, duty: d, admin: a }; showToast('已儲存三組通行碼');
+    };
+    const refreshAccessList = async () => {
+      if (!adminGuard() || !db) return;
+      const box = document.getElementById('accessRequestList');
+      const snap = await getDocs(collection(db, 'access_requests'));
+      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      box.innerHTML = docs.map(d => `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 flex items-center justify-between gap-2 text-xs"><div><div class="font-bold text-white">${escapeHtml(d.rank||'')} ${escapeHtml(d.name||d.username||d.id)}</div><div class="text-[10px] text-gray-400">狀態:${escapeHtml(d.status||'pending')} / 身分:${escapeHtml(d.role||'viewer')}</div></div><div class="flex gap-1"><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','viewer')" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">檢視</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','duty')" class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[10px]">值星</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','admin')" class="px-1.5 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">管理</button><button type="button" onclick="window.delAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">刪</button></div></div>`).join('') || '<div class="text-xs text-gray-500">無申請紀錄</div>';
+    };
+    window.setAccessDoc = async (uid, status, role) => { if (!adminGuard()) return; await setDoc(doc(db, 'access_requests', uid), { status, role }, { merge: true }); refreshAccessList(); showToast('已更新授權'); };
+    window.delAccessDoc = async (uid) => { if (!adminGuard()) return; await deleteDoc(doc(db, 'access_requests', uid)); refreshAccessList(); showToast('已刪除帳號紀錄'); };
+    document.getElementById('refreshAccessListBtn').onclick = refreshAccessList;
+    document.getElementById('dutyCopyReportBtn').onclick = async () => {
+      const day = state.dutyDay, dayObj = getDutyDayObj(day), lines = [`【${state.currentMonth} 第${day}日勤務報表】`];
+      if (dayObj.texts?.course) lines.push(`課表：${dayObj.texts.course}`);
+      const sh = dayObj.shifts?.shifts || {};
+      SHIFTS.forEach(s => { const r = sh[s]; if (r?.o || r?.l) lines.push(`${s} 安官:${dutyPersonLabel(r.o,day)||'-'} 哨長:${dutyPersonLabel(r.l,day)||'-'}`); });
+      try { await navigator.clipboard.writeText(lines.join('\n')); showToast('已複製勤務報表'); } catch { showToast('複製失敗', true); }
+    };
+    document.getElementById('exportCsvBtn').onclick = () => {
+      const meta = getMonthMeta(state.currentMonth), header = ['階級','姓名', ...meta.days.map(d => `${meta.month}/${d.day}`)];
+      const rows = state.soldiers.map(s => [s.rank, s.name, ...meta.days.map(d => getCodeObj(getCell(s.id, d.day))?.label || '在營')]);
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = `排假表_${state.currentMonth}.csv`; a.click();
+    };
+    document.getElementById('exportJsonBtn').onclick = () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(sanitizePayload(state), null, 2)], { type: 'application/json' })); a.download = `特戰第五大隊第一中隊_${state.currentMonth}.json`; a.click();
+    };
+    document.getElementById('importJsonInput').onchange = async (e) => {
+      if (!adminGuard()) return;
+      const f = e.target.files?.[0]; if (!f) return;
+      try { const data = JSON.parse(await f.text()); applyRemoteData(data); scheduleCloudPush('schedule'); showToast('已匯入並同步雲端'); } catch { showToast('JSON 格式錯誤', true); }
+    };
+    document.getElementById('resetDemoBtn').onclick = () => {
+      if (!adminGuard()) return;
+      if (!confirm('確定重設為預設範例資料？')) return;
+      state = createDemoState(); scheduleCloudPush('schedule'); renderAll(); showToast('已重設預設資料');
+    };
+
     if (auth) onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
   </script>
 </body>
