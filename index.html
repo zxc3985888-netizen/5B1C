@@ -515,7 +515,7 @@
       signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword,
       linkWithPopup, linkWithCredential, signOut, onAuthStateChanged
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyBSytbe1mRaavE5_-dEPslM3Ui4Z7KVL4E",
@@ -757,6 +757,43 @@
         updatedAt: Date.now()
       };
     }
+    let lastCloudLeaveRecords = {};
+    let lastPushedLeaveRev = 0;
+
+    function cloneLeaveRecords(rec) {
+      try {
+        return JSON.parse(JSON.stringify(rec && typeof rec === 'object' ? rec : {}));
+      } catch {
+        return {};
+      }
+    }
+
+    function buildLeaveDeleteFieldMap(prevRecords, nextRecords) {
+      const deletes = {};
+      const prev = prevRecords && typeof prevRecords === 'object' ? prevRecords : {};
+      const next = nextRecords && typeof nextRecords === 'object' ? nextRecords : {};
+      for (const [ym, prevMonths] of Object.entries(prev)) {
+        const nextMonths = next[ym];
+        if (!nextMonths || typeof nextMonths !== 'object') {
+          deletes[`records.${ym}`] = deleteField();
+          continue;
+        }
+        for (const [sid, prevDays] of Object.entries(prevMonths || {})) {
+          const nextDays = nextMonths[sid];
+          if (!nextDays || typeof nextDays !== 'object') {
+            deletes[`records.${ym}.${sid}`] = deleteField();
+            continue;
+          }
+          for (const day of Object.keys(prevDays || {})) {
+            if (!(day in nextDays) || !nextDays[day]) {
+              deletes[`records.${ym}.${sid}.${day}`] = deleteField();
+            }
+          }
+        }
+      }
+      return deletes;
+    }
+
     function buildDutyPayload() {
       return {
         currentMonth: state.currentMonth || '2026-12',
@@ -779,17 +816,41 @@
       setSyncStatus('syncing', scope === 'duty' ? '同步哨表中' : '同步休假表中');
       try {
         if (scope === 'leave') {
-          state.leaveRev = (Number(state.leaveRev) || 0) + 1;
+          const nextRev = (Number(state.leaveRev) || 0) + 1;
+          state.leaveRev = nextRev;
           const payload = buildLeavePayload();
           state.updatedAt = payload.updatedAt;
           saveLocalState();
+          const deleteMap = buildLeaveDeleteFieldMap(lastCloudLeaveRecords, payload.records);
           await setDoc(leaveDocRef, { ...payload, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
+          if (Object.keys(deleteMap).length > 0) {
+            try {
+              await updateDoc(leaveDocRef, deleteMap);
+            } catch (delErr) {
+              console.warn('leave deleteField skipped/failed:', delErr);
+            }
+          }
+          lastPushedLeaveRev = nextRev;
+          lastCloudLeaveRecords = cloneLeaveRecords(payload.records);
         } else {
           state.dutyRev = (Number(state.dutyRev) || 0) + 1;
           const payload = buildDutyPayload();
           state.updatedAt = payload.updatedAt;
           saveLocalState();
-          await setDoc(dutyDocRef, { ...payload, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
+          if (isAdmin()) {
+            await setDoc(dutyDocRef, { ...payload, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
+          } else {
+            await setDoc(dutyDocRef, {
+              dutyBlocks: payload.dutyBlocks,
+              dutyRecords: payload.dutyRecords,
+              openBlockPanels: payload.openBlockPanels,
+              dutyShiftMode: payload.dutyShiftMode,
+              dutyManualShift: payload.dutyManualShift,
+              updatedAt: payload.updatedAt,
+              serverUpdatedAt: serverTimestamp(),
+              updatedBy: currentUser.uid
+            }, { merge: true });
+          }
         }
         dirty[scope] = false;
         state.lastSyncAt = Date.now();
@@ -923,7 +984,17 @@
         leaveReady = true;
         if (snap.exists()) {
           const d = snap.data();
-          if (!isPointerDown && !pushing.leave && !dirty.leave) applyRemoteLeave(d);
+          const remoteRev = Number(d.rev) || 0;
+          lastCloudLeaveRecords = cloneLeaveRecords(d.records);
+          if (snap.metadata.hasPendingWrites) return;
+          if (
+            !isPointerDown &&
+            !pushing.leave &&
+            !dirty.leave &&
+            remoteRev > Math.max(Number(lastAppliedLeaveRev) || 0, Number(lastPushedLeaveRev) || 0)
+          ) {
+            applyRemoteLeave(d);
+          }
           state.lastSyncAt = Date.now();
           setSyncStatus('live', '已連線即時同步');
         } else if (leaveReady && dutyReady && hasLocalCache && isAdmin()) {
