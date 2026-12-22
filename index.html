@@ -399,31 +399,13 @@
     </div>
   </div>
   <div id="batchModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
-    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
-      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between"><h3 class="text-sm font-bold text-amber-400">⚡ 指定日期／多月批次套用</h3><button onclick="closeModal('batchModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button></div>
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between"><h3 class="text-sm font-bold text-amber-400">⚡ 指定日期區間批次套用</h3><button onclick="closeModal('batchModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button></div>
       <div class="p-4 space-y-3 max-h-[78vh] overflow-y-auto sheet-scroll">
         <div><div class="flex items-center justify-between mb-1"><label class="text-xs font-bold text-gray-300">選擇人員</label><div class="flex gap-2 text-xs"><button type="button" id="batchSelectAll" class="text-emerald-400">全選</button><button type="button" id="batchSelectNone" class="text-gray-400">全不選</button></div></div><div id="batchRosterList" class="max-h-36 overflow-y-auto sheet-scroll grid grid-cols-2 gap-1.5 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div></div>
-        <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <label class="text-xs font-bold text-emerald-300">套用月份（可多月）</label>
-            <div class="flex items-center gap-1.5">
-              <input type="month" id="batchAddMonthInput" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-lg px-2 py-1 text-xs text-white [color-scheme:dark]" />
-              <button type="button" id="batchAddMonthBtn" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">+ 新增月份</button>
-            </div>
-          </div>
-          <div id="batchMonthsList" class="flex flex-wrap gap-1.5"></div>
-        </div>
         <div class="grid grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-gray-300 mb-1">指定起始日期</label><input type="date" id="batchStartDate" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white [color-scheme:dark]" /></div>
-          <div><label class="block text-xs font-bold text-gray-300 mb-1">指定結束日期</label><input type="date" id="batchEndDate" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white [color-scheme:dark]" /></div>
-        </div>
-        <div class="grid grid-cols-2 gap-2.5 text-[11px] text-gray-400">
-          <div>每月日號起：<input type="number" id="batchStart" min="1" max="31" value="1" class="mt-1 w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1 text-xs text-white" /></div>
-          <div>每月日號迄：<input type="number" id="batchEnd" min="1" max="31" value="5" class="mt-1 w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1 text-xs text-white" /></div>
-        </div>
-        <div class="flex items-center gap-3 text-xs">
-          <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="batchRangeMode" value="dates" checked class="accent-amber-400" />依指定日期區間</label>
-          <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="batchRangeMode" value="months" class="accent-amber-400" />依勾選多月＋日號</label>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">起始日期</label><input type="date" id="batchStartDate" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white [color-scheme:dark]" /></div>
+          <div><label class="block text-xs font-bold text-gray-300 mb-1">結束日期</label><input type="date" id="batchEndDate" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-xs text-white [color-scheme:dark]" /></div>
         </div>
         <div><label class="block text-xs font-bold text-gray-300 mb-1">套用假別</label><select id="batchCodeSelect" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white"></select></div>
         <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer"><input type="checkbox" id="batchOnlyWeekend" class="rounded bg-[#121212]" />僅套用於週六、週日與國定假日</label>
@@ -1703,39 +1685,12 @@
     };
     document.getElementById('btnSingleToggle').onclick = () => { if (!adminGuard()) return; state.singleMode = !state.singleMode; renderModeUI(); renderBrushPalette(); };
     document.getElementById('quickCodesBtn').onclick = () => { if (!adminGuard()) return; state.activeTab = 'codes'; renderTabs(); renderCodesTab(); };
-    let batchSelectedMonths = new Set();
-    function renderBatchMonthsChips() {
-      const box = document.getElementById('batchMonthsList');
-      if (!box) return;
-      const existing = new Set([...Object.keys(state.records || {}), ...batchSelectedMonths, state.currentMonth]);
-      const sorted = [...existing].filter(Boolean).sort();
-      box.innerHTML = sorted.map(ym => {
-        const checked = batchSelectedMonths.has(ym);
-        return `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs border cursor-pointer ${checked ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200 font-bold' : 'bg-[#1e1e1e] border-[#3a3a3a] text-gray-300'}"><input type="checkbox" class="batch-ym-cb" value="${escapeHtml(ym)}" ${checked ? 'checked' : ''} />${escapeHtml(ym)}</label>`;
-      }).join('');
-      box.querySelectorAll('.batch-ym-cb').forEach(cb => {
-        cb.onchange = () => { if (cb.checked) batchSelectedMonths.add(cb.value); else batchSelectedMonths.delete(cb.value); renderBatchMonthsChips(); };
-      });
-    }
-    document.getElementById('batchAddMonthBtn').onclick = () => {
-      const ym = document.getElementById('batchAddMonthInput').value;
-      if (!ym) return showToast('請先選擇月份', true);
-      state.records[ym] = state.records[ym] || {};
-      batchSelectedMonths.add(ym);
-      renderBatchMonthsChips();
-      showToast(`已新增月份 ${ym}`);
-    };
     document.getElementById('openBatchBtn').onclick = () => {
       if (!adminGuard()) return;
       const meta = getMonthMeta(state.currentMonth);
       const pad = n => String(n).padStart(2, '0');
       document.getElementById('batchStartDate').value = `${state.currentMonth}-01`;
       document.getElementById('batchEndDate').value = `${state.currentMonth}-${pad(Math.min(5, meta.daysInMonth))}`;
-      document.getElementById('batchAddMonthInput').value = state.currentMonth;
-      batchSelectedMonths = new Set([state.currentMonth]);
-      renderBatchMonthsChips();
-      document.getElementById('batchStart').max = meta.daysInMonth; document.getElementById('batchEnd').max = meta.daysInMonth;
-      document.getElementById('batchStart').value = 1; document.getElementById('batchEnd').value = Math.min(5, meta.daysInMonth);
       document.getElementById('batchRosterList').innerHTML = state.soldiers.map(s => `<label class="flex items-center gap-1.5 text-xs text-gray-200 cursor-pointer"><input type="checkbox" class="batch-sid" value="${escapeHtml(s.id)}" checked />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`).join('');
       document.getElementById('batchCodeSelect').innerHTML = `<option value="">清除(在營)</option>` + state.codes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('');
       openModal('batchModal');
@@ -1748,51 +1703,29 @@
       if (!sids.length) return showToast('請至少勾選一位人員', true);
       const codeId = document.getElementById('batchCodeSelect').value;
       const onlyWk = document.getElementById('batchOnlyWeekend').checked;
-      const mode = document.querySelector('input[name="batchRangeMode"]:checked')?.value || 'dates';
+      const sVal = document.getElementById('batchStartDate').value;
+      const eVal = document.getElementById('batchEndDate').value;
+      if (!sVal || !eVal) return showToast('請選擇起始與結束日期', true);
+      const [sy, sm, sd] = sVal.split('-').map(Number);
+      const [ey, em, ed] = eVal.split('-').map(Number);
+      const cur = new Date(sy, sm - 1, sd), endDt = new Date(ey, em - 1, ed);
+      if (cur > endDt) return showToast('起始日期不可晚於結束日期', true);
       let appliedCount = 0;
-      if (mode === 'dates') {
-        const sVal = document.getElementById('batchStartDate').value;
-        const eVal = document.getElementById('batchEndDate').value;
-        if (!sVal || !eVal) return showToast('請選擇起始與結束日期', true);
-        const [sy, sm, sd] = sVal.split('-').map(Number);
-        const [ey, em, ed] = eVal.split('-').map(Number);
-        const cur = new Date(sy, sm - 1, sd), endDt = new Date(ey, em - 1, ed);
-        if (cur > endDt) return showToast('起始日期不可晚於結束日期', true);
-        while (cur <= endDt) {
-          const ym = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`;
-          const day = cur.getDate();
-          const hSet = new Set((state.holidays?.[ym]) || []);
-          const wd = cur.getDay(), isOff = wd === 0 || wd === 6 || hSet.has(day);
-          if (!onlyWk || isOff) {
-            state.records[ym] = state.records[ym] || {};
-            sids.forEach(sid => {
-              state.records[ym][sid] = state.records[ym][sid] || {};
-              if (!codeId) delete state.records[ym][sid][day];
-              else state.records[ym][sid][day] = codeId;
-              appliedCount++;
-            });
-          }
-          cur.setDate(cur.getDate() + 1);
-        }
-      } else {
-        const months = [...batchSelectedMonths];
-        if (!months.length) return showToast('請至少勾選一個月份', true);
-        const start = Math.max(1, Number(document.getElementById('batchStart').value) || 1);
-        const end = Math.max(start, Number(document.getElementById('batchEnd').value) || start);
-        months.forEach(ym => {
-          const meta = getMonthMeta(ym);
+      while (cur <= endDt) {
+        const ym = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`;
+        const day = cur.getDate();
+        const hSet = new Set((state.holidays?.[ym]) || []);
+        const wd = cur.getDay(), isOff = wd === 0 || wd === 6 || hSet.has(day);
+        if (!onlyWk || isOff) {
           state.records[ym] = state.records[ym] || {};
-          meta.days.forEach(d => {
-            if (d.day < start || d.day > end) return;
-            if (onlyWk && !(d.isWeekend || d.isHoliday)) return;
-            sids.forEach(sid => {
-              state.records[ym][sid] = state.records[ym][sid] || {};
-              if (!codeId) delete state.records[ym][sid][d.day];
-              else state.records[ym][sid][d.day] = codeId;
-              appliedCount++;
-            });
+          sids.forEach(sid => {
+            state.records[ym][sid] = state.records[ym][sid] || {};
+            if (!codeId) delete state.records[ym][sid][day];
+            else state.records[ym][sid][day] = codeId;
+            appliedCount++;
           });
-        });
+        }
+        cur.setDate(cur.getDate() + 1);
       }
       closeModal('batchModal'); scheduleCloudPush('schedule'); renderAll(); showToast(`已完成批次套用（共 ${appliedCount} 格）`);
     };
