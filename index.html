@@ -540,7 +540,7 @@
         codes: JSON.parse(JSON.stringify(DEFAULT_CODES)), soldiers,
         holidays: { '2026-12': [25] }, adjustments: {}, records: { '2026-12': dec },
         dutyDay: 20, dutyBlocks: JSON.parse(JSON.stringify(DEFAULT_DUTY_BLOCKS)),
-        dutyRecords: { '2026-12': { 20: { texts: { course: '0800-1000 戰術課 教官：王大中' }, cars: {}, shifts: {}, slots: {}, standby: {}, textTables: {}, selectTables: {}, activeBlocks: { shifts: true } } } },
+        dutyRecords: { '2026-12': { 20: { texts: { course: '0800-1000 戰術課 教官：王大中' }, cars: {}, shifts: {}, slots: {}, standby: {}, textTables: {}, selectTables: {}, activeLights: {} } } },
         updatedAt: 0
       };
     }
@@ -726,7 +726,8 @@
     }
 
     function showAuthStep(step, msg = '') {
-      document.getElementById('authGate').classList.remove('hidden');
+      const gate = document.getElementById('authGate');
+      if (gate) { gate.classList.remove('hidden'); gate.style.display = ''; }
       document.getElementById('authStepLogin').classList.toggle('hidden', step !== 'login');
       document.getElementById('authStepPending').classList.toggle('hidden', step !== 'pending');
       document.getElementById('authStepRole').classList.toggle('hidden', step !== 'role');
@@ -754,7 +755,12 @@
         document.getElementById('approvedEmailText').textContent = `${user.email || user.uid} (${accountRole})`;
         document.getElementById('rolePasswordInput').value = '';
         showAuthStep('role', '請輸入對應身分密碼');
-      } catch { showAuthStep('pending', '審核檢查失敗'); }
+      } catch (err) {
+        console.error('checkAccessAndGate error:', err);
+        document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`;
+        document.getElementById('pendingStatusText').textContent = `讀取審核紀錄失敗（${err?.code || '權限或網路錯誤'}），可按重新檢查或登出。`;
+        showAuthStep('pending', '審核檢查失敗');
+      }
     }
 
     async function loadAccessRequests() {
@@ -841,9 +847,13 @@
       r.texts = r.texts || {}; r.cars = r.cars || {}; r.shifts = r.shifts || {};
       r.slots = r.slots || {}; r.standby = r.standby || {}; r.textTables = r.textTables || {};
       r.selectTables = r.selectTables || {};
-      r.activeBlocks = r.activeBlocks || {};
-      if (typeof r.activeBlocks.shifts !== 'boolean') r.activeBlocks.shifts = true;
+      r.activeLights = r.activeLights || {};
       return state.dutyRecords[state.currentMonth][day] = r;
+    }
+
+    function syncOpenBlockColPanelsFromDay(dayObj) {
+      const lights = dayObj.activeLights || {};
+      openBlockColPanels = new Set(Object.keys(lights).filter(k => !!lights[k]));
     }
 
     function getBlockColumnDetections(b, dayObj) {
@@ -904,12 +914,15 @@
 
     function computeDutyAndIdlePool(dayObj, inCampPpl) {
       const activeMap = new Map(), handoverSet = new Set();
-      const activeBlocks = dayObj.activeBlocks || {};
+      const lights = dayObj.activeLights || {};
       const addActive = (sid, tag) => { if (!sid) return; if (!activeMap.has(sid)) activeMap.set(sid, new Set()); activeMap.get(sid).add(tag); };
       state.dutyBlocks.forEach(b => {
         if (b.type === 'shifts' || b.id === 'shifts') return;
-        if (!activeBlocks[b.id]) return;
-        getBlockColumnDetections(b, dayObj).forEach(row => row.ids.forEach(sid => addActive(sid, `${b.title}·${row.label}`)));
+        getBlockColumnDetections(b, dayObj).forEach(row => {
+          const panelKey = `${b.id}::${row.key}`;
+          if (!lights[panelKey] && !openBlockColPanels.has(panelKey)) return;
+          row.ids.forEach(sid => addActive(sid, `${b.title}·${row.label}`));
+        });
       });
       const shiftBlock = state.dutyBlocks.find(b => b.type === 'shifts' || b.id === 'shifts');
       const shRec = shiftBlock ? (dayObj.shifts[shiftBlock.id] || {}) : {};
@@ -924,12 +937,10 @@
       } else {
         targetShifts = [{ shift: clockState.primaryShift, roleTag: '哨表執勤' }];
       }
-      if (activeBlocks.shifts !== false) {
-        targetShifts.forEach(({ shift, roleTag }) => {
-          const r = shRec[shift] || {};
-          [r.o, r.l].filter(Boolean).forEach(sid => addActive(sid, `哨表 ${shift}（${roleTag}）`));
-        });
-      }
+      targetShifts.forEach(({ shift, roleTag }) => {
+        const r = shRec[shift] || {};
+        [r.o, r.l].filter(Boolean).forEach(sid => addActive(sid, `哨表 ${shift}（${roleTag}）`));
+      });
       const activeList = state.soldiers.filter(s => activeMap.has(s.id)).map(s => ({ soldier: s, tags: Array.from(activeMap.get(s.id)), isHandover: handoverSet.has(s.id) }));
       const idleList = inCampPpl.filter(s => !activeMap.has(s.id));
       return { activeList, idleList, clockState };
@@ -1051,6 +1062,7 @@
       daySel.innerHTML = meta.days.map(d => `<option value="${d.day}" ${d.day === day ? 'selected' : ''}>${meta.month}/${d.day} (${d.weekday})</option>`).join('');
       const q = (document.getElementById('dutySearchInput').value || '').trim(), showAll = document.getElementById('dutyShowAllCb').checked;
       const ppl = showAll ? state.soldiers : inCampPpl, dayObj = getDutyDayObj(day), hits = [], editable = canEditDuty();
+      syncOpenBlockColPanelsFromDay(dayObj);
       const prevBlocksJson = JSON.stringify(state.dutyBlocks);
       state.dutyBlocks = normalizeDutyBlocks(state.dutyBlocks);
       if (JSON.stringify(state.dutyBlocks) !== prevBlocksJson) saveLocalState();
@@ -1192,9 +1204,6 @@
           body = `<div class="flex justify-end gap-1 mb-1"><button type="button" ${editable&&cnt>1?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',-1)" class="px-2 rounded bg-[#2a2a2a]">-</button><span class="text-[11px] text-gray-400">${cnt}格</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',1)" class="px-2 rounded bg-[#2a2a2a]">+</button></div>` + (b.periods||['單日']).map(p => `<div class="mb-1">${p!=='單日'?`<div class="text-[11px] text-gray-400">${escapeHtml(p)}</div>`:''}<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">` + Array.from({length:cnt},(_,k)=>{ const key=`${p}__${k}`, val=sr[key]||'', m=q&&dutyPersonLabel(val,day).includes(q); if(m) hits.push(p==='單日'?b.title:`${b.title}(${p})`); return `<select ${editable?'':'disabled'} onchange="window.dutySetSlot('${escapeHtml(b.id)}','${escapeHtml(key)}',this.value)" class="bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,val)}</select>`; }).join('') + `</div></div>`).join('');
         }
 
-        const isBlockActive = isShiftBlock ? (dayObj.activeBlocks.shifts !== false) : !!dayObj.activeBlocks[b.id];
-        const activeToggleBtn = `<button type="button" ${editable?'':'disabled'} onclick="window.dutyToggleBlockActive('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded text-[10px] font-bold border transition disabled:opacity-40 ${isBlockActive ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-[#2a2a2a] text-gray-300 border-[#444] hover:bg-[#363636]'}">${isBlockActive ? '執勤中' : '非執勤中'}</button>`;
-
         const rowDefs = isShiftBlock ? [] : getBlockColumnDetections(b, dayObj);
         const rowTogglesHtml = rowDefs.map(row => {
           const panelKey = `${b.id}::${row.key}`, isOpen = openBlockColPanels.has(panelKey);
@@ -1210,7 +1219,7 @@
         const actionsHtml = isShiftBlock
           ? ''
           : `<button type="button" ${editable&&i>0?'':'disabled'} onclick="window.dutyMoveB(${i},-1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↑</button><button type="button" ${editable&&i<state.dutyBlocks.length-1?'':'disabled'} onclick="window.dutyMoveB(${i},1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↓</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyDelB('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-xs">刪</button>`;
-        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1.5 flex-wrap"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${escapeHtml(b.id)}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-[120px] text-white"/><div class="flex items-center gap-1 flex-wrap">${activeToggleBtn}${rowTogglesHtml}</div>${actionsHtml}</div>${body}${rowDetectPanelHtml}</div>`;
+        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1.5 flex-wrap"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${escapeHtml(b.id)}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-[120px] text-white"/><div class="flex items-center gap-1 flex-wrap">${rowTogglesHtml}</div>${actionsHtml}</div>${body}${rowDetectPanelHtml}</div>`;
       }).join('');
 
       drawerBody.querySelectorAll('.duty-ins-btn').forEach(btn => {
@@ -1239,15 +1248,15 @@
       if (q) { hitBar.classList.remove('hidden'); hitBar.textContent = u.length ? `${q}（${u.length}）：${u.join('、')}` : `${q} 當日無符合勤務。`; } else hitBar.classList.add('hidden');
     }
 
-    window.dutyToggleBlockActive = (blockId) => {
-      if (!canEditDuty()) return;
+    window.dutyToggleColDetect = (blockId, rowKey) => {
+      const k = `${blockId}::${rowKey}`;
       const dayObj = getDutyDayObj(state.dutyDay);
-      const cur = blockId === 'shifts' ? (dayObj.activeBlocks.shifts !== false) : !!dayObj.activeBlocks[blockId];
-      dayObj.activeBlocks[blockId] = !cur;
-      scheduleCloudPush('duty');
+      dayObj.activeLights = dayObj.activeLights || {};
+      if (openBlockColPanels.has(k)) { openBlockColPanels.delete(k); delete dayObj.activeLights[k]; }
+      else { openBlockColPanels.add(k); dayObj.activeLights[k] = true; }
+      if (canEditDuty()) scheduleCloudPush('duty');
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
-    window.dutyToggleColDetect = (blockId, rowKey) => { const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyInsName = (id,n) => { if(!canEditDuty())return; const ta=document.getElementById('duty_ta_'+id); if(!ta)return; const s=ta.selectionStart??ta.value.length,e=ta.selectionEnd??ta.value.length; ta.value=ta.value.slice(0,s)+n+ta.value.slice(e); getDutyDayObj(state.dutyDay).texts[id]=ta.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyAddTextCol = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.cols=b.cols||['欄位1']; b.colModes=b.colModes||b.cols.map(()=>'text'); b.cols.push(`欄位${b.cols.length+1}`); b.colModes.push('text'); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyToggleTextColMode = (id,ci) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.cols=b.cols||['欄位1']; b.colModes=b.colModes||b.cols.map(()=>'text'); b.colModes[ci]=b.colModes[ci]==='select'?'text':'select'; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
@@ -1289,7 +1298,7 @@
     document.getElementById('dutyAddStandbyBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增待命班標題','待命班（上午 / 下午）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'sb_'+Date.now(),type:'standby',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddTextBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增文字大格標題'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'t_'+Date.now(),type:'text',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddSlotsBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增格位區塊標題（如：哨兵、器材）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'s_'+Date.now(),type:'slots',title:t.trim(),periods:['單日'],count:2}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{},selectTables:{},activeBlocks:{shifts:true}}; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{},selectTables:{},activeLights:{}}; openBlockColPanels.clear(); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyCopyPrevBtn').onclick = () => { if(!canEditDuty())return; const prev=state.dutyRecords[state.currentMonth]?.[state.dutyDay-1]; if(!prev)return showToast('前一日無勤務資料',true); state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]=JSON.parse(JSON.stringify(prev)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); showToast('已複製前日勤務'); };
     document.getElementById('dutyCopyReportBtn').onclick = async () => { const d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];const colModes=b.colModes||[];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>{const raw=r['c'+ci]||'';const disp=colModes[ci]==='select'?(dutyPersonLabel(raw,d)||'-'):(raw||'-');return `${c}=${disp}`;}).join(' / ')}`);});} else if(b.type==='select_table'){const sRec=dayObj.selectTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=sRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${dutyPersonLabel(r['c'+ci],d)||'-'}`).join(' / ')}`);});} else if(b.type==='cars'){const extraCols=b.extraCols||[];(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};const extras=extraCols.map((col,ei)=>`${col}${dutyPersonLabel(r['e'+ei],d)||'-'}`).join('/');lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}${extras?'/'+extras:''}`);});} else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
 
@@ -1429,7 +1438,8 @@
       else if (pwd === authConfigPasswords.duty && (accountRole === 'duty' || accountRole === 'admin')) { sessionRole = 'duty'; state.mode = 'duty'; state.activeTab = 'duty'; }
       else if (pwd === authConfigPasswords.viewer) { sessionRole = 'viewer'; state.mode = 'view'; state.activeTab = 'schedule'; }
       else return showToast('密碼錯誤或帳號身分不符', true);
-      document.getElementById('authGate').classList.add('hidden');
+      const gate = document.getElementById('authGate');
+      gate.classList.add('hidden'); gate.style.display = 'none';
       loadLocalState();
       if (sessionRole === 'duty') { state.mode = 'duty'; state.activeTab = 'duty'; }
       else if (sessionRole === 'viewer') { state.mode = 'view'; state.activeTab = 'schedule'; }
