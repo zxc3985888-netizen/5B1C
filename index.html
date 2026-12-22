@@ -759,6 +759,8 @@
     }
     let lastCloudLeaveRecords = {};
     let lastPushedLeaveRev = 0;
+    const pendingLeaveDeletes = new Set();
+    let leaveDragBatching = false;
 
     function cloneLeaveRecords(rec) {
       try {
@@ -822,13 +824,22 @@
           state.updatedAt = payload.updatedAt;
           saveLocalState();
           const deleteMap = buildLeaveDeleteFieldMap(lastCloudLeaveRecords, payload.records);
+          const pendingSnapshot = Array.from(pendingLeaveDeletes);
+          for (const path of pendingSnapshot) {
+            const parts = path.split('.');
+            if (parts.length === 4 && parts[0] === 'records') {
+              const [, ym, sid, day] = parts;
+              if (!payload.records?.[ym]?.[sid]?.[day]) {
+                deleteMap[path] = deleteField();
+              }
+            }
+          }
           await setDoc(leaveDocRef, { ...payload, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
           if (Object.keys(deleteMap).length > 0) {
-            try {
-              await updateDoc(leaveDocRef, deleteMap);
-            } catch (delErr) {
-              console.warn('leave deleteField skipped/failed:', delErr);
-            }
+            await updateDoc(leaveDocRef, deleteMap);
+          }
+          for (const path of pendingSnapshot) {
+            if (path in deleteMap) pendingLeaveDeletes.delete(path);
           }
           lastPushedLeaveRev = nextRev;
           lastCloudLeaveRecords = cloneLeaveRecords(payload.records);
@@ -988,7 +999,7 @@
           lastCloudLeaveRecords = cloneLeaveRecords(d.records);
           if (snap.metadata.hasPendingWrites) return;
           if (
-            !isPointerDown &&
+            !isPointerDown && !leaveDragBatching &&
             !pushing.leave &&
             !dirty.leave &&
             remoteRev > Math.max(Number(lastAppliedLeaveRev) || 0, Number(lastPushedLeaveRev) || 0)
@@ -1271,7 +1282,20 @@
       return state.records[state.currentMonth];
     };
     const getCell = (sid, day) => getMonthRec()[sid]?.[day] || '';
-    const setCell = (sid, day, codeId) => { if (!isAdmin()) return; const r = getMonthRec(); if (!r[sid]) r[sid] = {}; if (!codeId) delete r[sid][day]; else r[sid][day] = codeId; };
+    const setCell = (sid, day, codeId) => {
+      if (!isAdmin()) return;
+      const ym = state.currentMonth;
+      const r = getMonthRec();
+      if (!r[sid]) r[sid] = {};
+      const path = `records.${ym}.${sid}.${day}`;
+      if (!codeId) {
+        delete r[sid][day];
+        pendingLeaveDeletes.add(path);
+      } else {
+        r[sid][day] = codeId;
+        pendingLeaveDeletes.delete(path);
+      }
+    };
     function getDutyDayObj(day) {
       state.dutyRecords[state.currentMonth] = state.dutyRecords[state.currentMonth] || {};
       const r = state.dutyRecords[state.currentMonth][day] || {};
@@ -1343,8 +1367,22 @@
       }).join('');
       if (canPaint) {
         tbody.querySelectorAll('.cell-box').forEach(box => {
-          box.addEventListener('pointerdown', () => { if (!state.singleMode) { isPointerDown = true; setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush); scheduleCloudPush('leave'); renderAll(); } });
-          box.addEventListener('pointerenter', () => { if (!state.singleMode && isPointerDown) { setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush); scheduleCloudPush('leave'); renderAll(); } });
+          box.addEventListener('pointerdown', () => {
+            if (!state.singleMode) {
+              isPointerDown = true;
+              leaveDragBatching = true;
+              setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush);
+              saveLocalState();
+              renderAll();
+            }
+          });
+          box.addEventListener('pointerenter', () => {
+            if (!state.singleMode && isPointerDown) {
+              setCell(box.dataset.sid, Number(box.dataset.day), state.activeBrush);
+              saveLocalState();
+              renderAll();
+            }
+          });
           box.addEventListener('click', () => { if (state.singleMode) openSingleCellModal(box.dataset.sid, Number(box.dataset.day)); });
         });
       }
@@ -1751,7 +1789,15 @@
     const shiftMonth = (d) => { const [y, m] = state.currentMonth.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); state.currentMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; if (isAdmin()) scheduleCloudPush('leave'); renderAll(); };
     document.getElementById('prevMonthBtn').onclick = () => shiftMonth(-1);
     document.getElementById('nextMonthBtn').onclick = () => shiftMonth(1);
-    window.addEventListener('pointerup', () => { isPointerDown = false; });
+    window.addEventListener('pointerup', () => {
+      const wasDragging = isPointerDown || leaveDragBatching;
+      isPointerDown = false;
+      leaveDragBatching = false;
+      if (wasDragging && isAdmin()) {
+        dirty.leave = true;
+        scheduleCloudPush('leave', 80);
+      }
+    });
     window.addEventListener('resize', applyResponsiveTableScale);
 
     window.dutyToggleColDetect = (blockId, rowKey) => { if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法切換亮燈', true); const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
