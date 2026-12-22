@@ -61,6 +61,7 @@
   </style>
 </head>
 <body class="flex flex-col bg-[#121212] text-gray-200" style="height: 100dvh; min-height: 100dvh;">
+  <!-- 登入 / 自助註冊 / 審核閘門 / 三身分通行碼遮罩 -->
   <div id="authGate" class="fixed inset-0 z-50 bg-[#0e0e0e] flex items-center justify-center p-4 overflow-y-auto">
     <div class="w-full max-w-sm bg-[#1e1e1e] border border-[#333] rounded-2xl p-5 space-y-4 shadow-2xl my-auto">
       <div>
@@ -608,7 +609,7 @@
     let dragSoldierIdx = null, currentUser = null, currentAccessDoc = null, accountRole = 'none', sessionRole = 'none';
     let authMode = 'login', showDutyPoolPanel = true;
     let openBlockColPanels = new Set();
-    let dutyShiftMode = 'auto', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
+    let dutyShiftMode = 'idle', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer: 'view1234', duty: 'duty1234', admin: 'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
     try {
@@ -619,7 +620,6 @@
     } catch (err) { console.error(err); setSyncStatus('error', '設定錯誤'); }
     const isAdmin = () => isSuperAdminUser(currentUser) || (sessionRole === 'admin' && accountRole === 'admin');
     const isDutyOnly = () => sessionRole === 'duty' && (accountRole === 'duty' || accountRole === 'admin');
-    const isViewerOnly = () => !isAdmin() && !isDutyOnly();
     const canEditSchedule = () => isAdmin() && state.mode === 'admin';
     const canEditDuty = () => (isAdmin() || isDutyOnly()) && state.mode !== 'view';
     function adminGuard(msg = '僅管理員可執行此操作') {
@@ -1075,6 +1075,9 @@
       return { phase: 'normal', phaseLabel: `正常執勤（${curShift}）`, primaryShift: curShift, secondaryShift: null, minute };
     }
     function renderBeaconBadge(clockState) {
+      if (dutyShiftMode === 'idle') {
+        return `<span class="handover-beacon" style="background:rgba(113,113,122,0.18);border-color:rgba(161,161,170,0.45);color:#d4d4d8;"><span class="beacon-bulb" style="background:#71717a;box-shadow:none;animation:none;"></span><span>閒置（未啟用燈號）</span></span>`;
+      }
       if (dutyShiftMode === 'manual') {
         return `<span class="handover-beacon beacon-completed"><span class="beacon-bulb"></span><span>手動鎖定：${escapeHtml(dutyManualShift)}</span></span>`;
       }
@@ -1092,7 +1095,8 @@
       const shiftBlock = state.dutyBlocks.find(b => b.type === 'shifts' || b.id === 'shifts'), shRec = shiftBlock ? (dayObj.shifts[shiftBlock.id] || {}) : {};
       const clockState = getLocalHandoverState(new Date());
       let targetShifts = [];
-      if (dutyShiftMode === 'manual') targetShifts = [{ shift: dutyManualShift, roleTag: '手動哨段' }];
+      if (dutyShiftMode === 'idle') targetShifts = [];
+      else if (dutyShiftMode === 'manual') targetShifts = [{ shift: dutyManualShift, roleTag: '手動哨段' }];
       else if (clockState.phase === 'handovering') {
         targetShifts = [{ shift: clockState.primaryShift, roleTag: '交接中·原哨' }, { shift: clockState.secondaryShift, roleTag: '交接中·接哨' }];
         const nextRec = shRec[clockState.secondaryShift] || {}; [nextRec.o, nextRec.l].filter(Boolean).forEach(id => handoverSet.add(id));
@@ -1109,16 +1113,16 @@
       };
       tick(); dutyClockTimer = setInterval(tick, 15000);
     }
+    const canControlDutyBeacon = () => isAdmin() || isDutyOnly();
     window.setDutyShiftMode = (mode) => {
-      if (!canEditDuty()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
-      dutyShiftMode = mode === 'manual' ? 'manual' : 'auto';
+      if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
+      dutyShiftMode = mode === 'manual' ? 'manual' : (mode === 'auto' ? 'auto' : 'idle');
       if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     window.setDutyManualShift = (shift) => {
-      if (!canEditDuty()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
-      dutyShiftMode = 'manual';
-      dutyManualShift = shift;
+      if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
+      dutyShiftMode = 'manual'; dutyManualShift = shift;
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
@@ -1145,7 +1149,11 @@
           poolEl.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]">
               <div class="flex items-center gap-2 flex-wrap">${renderBeaconBadge(clockState)}<span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span></div>
-              <div class="flex items-center gap-1.5"><button type="button" ${editable?'':'disabled'} onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold disabled:opacity-40 ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button><select ${editable?'':'disabled'} onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white disabled:opacity-40">${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}</select></div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" ${canControlDutyBeacon()?'':'disabled'} onclick="window.setDutyShiftMode('idle')" class="px-2 py-0.5 rounded font-bold disabled:opacity-40 ${dutyShiftMode==='idle'?'bg-zinc-500 text-white':'bg-[#252525] text-gray-300'}">閒置</button>
+                <button type="button" ${canControlDutyBeacon()?'':'disabled'} onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold disabled:opacity-40 ${dutyShiftMode==='auto'?'bg-emerald-600 text-white ring-1 ring-emerald-300':'bg-[#252525] text-gray-300'}">綠燈值勤</button>
+                <select ${canControlDutyBeacon()?'':'disabled'} onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white disabled:opacity-40">${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}</select>
+              </div>
             </div>
             <div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5"><div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div><div class="text-[11px] text-gray-300">執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人${handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜ 閒置 <span class="font-bold text-emerald-300">${idleList.length}</span> 人</div></div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
@@ -1269,6 +1277,50 @@
         inp.onchange = () => window.inlineEditSoldier(inp.dataset.sid, inp.dataset.rosterAct, inp.value);
       });
     }
+    window.moveSoldier = (idx, dir) => {
+      if (!adminGuard()) return;
+      const target = idx + dir;
+      if (target < 0 || target >= state.soldiers.length) return;
+      const [m] = state.soldiers.splice(idx, 1);
+      state.soldiers.splice(target, 0, m);
+      scheduleCloudPush('schedule');
+      renderAll();
+    };
+    window.inlineEditSoldier = (sid, field, val) => {
+      if (!adminGuard()) return;
+      const s = state.soldiers.find(x => x.id === sid);
+      if (!s) return;
+      const trimmed = String(val || '').trim();
+      if (!trimmed) return;
+      if (field === 'rank') s.rank = trimmed;
+      else if (field === 'name') s.name = trimmed;
+      scheduleCloudPush('schedule');
+      renderAll();
+    };
+    window.adjustRosterOwed = (sid, delta) => {
+      if (!adminGuard()) return;
+      state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {};
+      state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      renderRosterTab();
+    };
+    window.adjustRosterComfortUsed = (sid, delta) => {
+      if (!adminGuard()) return;
+      const yr = state.currentMonth.slice(0, 4);
+      state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
+      state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      renderRosterTab();
+    };
+    window.adjustRosterComfortRemain = (sid, delta) => {
+      if (!adminGuard()) return;
+      const yr = state.currentMonth.slice(0, 4);
+      state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
+      state.comfortAdjustments[yr].remain[sid] = (Number(state.comfortAdjustments[yr].remain[sid]) || 0) + delta;
+      scheduleCloudPush('schedule');
+      renderRosterTab();
+    };
+
     function renderCodesTab() {
       const catNames = { leave: '休/例假', comfort: '慰/補假', duty_stay: '留守', duty_guard: '值星/衛哨', other_leave: '受訓/公假', incamp: '在營' };
       document.getElementById('codeListContainer').innerHTML = state.codes.map(c => `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-3 flex items-center justify-between gap-2"><div class="flex items-center gap-2.5"><div class="px-3 py-1 rounded-full text-xs font-bold min-w-[58px] text-center" style="background:${c.bg};color:${c.text};">${escapeHtml(c.label)}</div><div><div class="text-xs text-gray-200 font-bold">${catNames[c.category] || c.category}</div><div class="text-[10px] text-gray-500">${c.isComfort ? '平日計入年已休慰 +1' : '一般代碼'}</div></div></div><button type="button" onclick="window.openEditCode('${escapeHtml(c.id)}')" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] text-xs text-gray-200">編輯</button></div>`).join('');
@@ -1350,6 +1402,7 @@
     window.addEventListener('pointerup', () => { isPointerDown = false; });
     window.addEventListener('resize', applyResponsiveTableScale);
 
+    // === 新增：從無調色紐補齊之勤務課表互動與雲端立即備份/無延遲同步 ===
     window.dutyToggleColDetect = (blockId, rowKey) => { const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyInsName = (id, n) => { if (!canEditDuty()) return; const ta = document.getElementById('duty_ta_' + id); if (!ta) return; const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length; ta.value = ta.value.slice(0, s) + n + ta.value.slice(e); getDutyDayObj(state.dutyDay).texts[id] = ta.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyAddTextCol = (id) => { if (!canEditDuty()) return; const b = state.dutyBlocks.find(x => x.id === id); if (!b) return; b.cols = b.cols || ['欄位1']; b.cols.push(`欄位${b.cols.length + 1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
@@ -1396,6 +1449,8 @@
     window.addEventListener('beforeunload', () => { if (hasDirtySync && currentUser) { saveLocalState(); pushToCloud(pendingPushScope, false); } });
     startDutyShiftClock();
 
+
+    // === 補齊：人名彈窗、單格/批次/假日/人員/代碼/帳號綁定/匯出備份/報表複製事件 ===
     let currentDetailSoldierId = null;
     function openSingleCellModal(sid, day) {
       if (!adminGuard()) return;
@@ -1433,7 +1488,7 @@
       openModal('singleCellModal');
     }
     window.adjustModalOwed = (sid, delta) => {
-      if (!adminGuard()) return;
+      if (!adminGuard('檢視者僅可查看，無法調整')) return;
       state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {};
       state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta;
       scheduleCloudPush('schedule');
@@ -1441,7 +1496,7 @@
       if (state.activeTab === 'roster') renderRosterTab();
     };
     window.adjustModalComfortUsed = (sid, delta) => {
-      if (!adminGuard()) return;
+      if (!adminGuard('檢視者僅可查看，無法調整')) return;
       const yr = state.currentMonth.slice(0, 4);
       state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
       state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta;
@@ -1450,7 +1505,7 @@
       if (state.activeTab === 'roster') renderRosterTab();
     };
     window.adjustModalComfortRemain = (sid, delta) => {
-      if (!adminGuard()) return;
+      if (!adminGuard('檢視者僅可查看，無法調整')) return;
       const yr = state.currentMonth.slice(0, 4);
       state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} };
       state.comfortAdjustments[yr].remain[sid] = (Number(state.comfortAdjustments[yr].remain[sid]) || 0) + delta;
@@ -1462,7 +1517,6 @@
       const s = state.soldiers.find(x => x.id === sid);
       if (!s) return;
       currentDetailSoldierId = sid;
-      const admin = isAdmin();
       const meta = getMonthMeta(state.currentMonth), st = calcSoldierStats(s, state.currentMonth), rec = state.records?.[state.currentMonth]?.[sid] || {};
       const counts = {};
       meta.days.forEach(d => { const k = rec[d.day] || 'incamp'; counts[k] = (counts[k] || 0) + 1; });
@@ -1480,14 +1534,14 @@
             <div class="text-lg font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'} mt-0.5">${st.owed} 天</div>
           </div>
         </div>
-        ${admin ? `<div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
           <span class="text-gray-300 font-bold">積欠假微調</span>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="window.adjustModalOwed('${escapeHtml(s.id)}',-1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+            <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalOwed('${escapeHtml(s.id)}',-1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">-</button>
             <span class="min-w-[28px] text-center font-bold text-white">${fmtSign(st.adj)}</span>
-            <button type="button" onclick="window.adjustModalOwed('${escapeHtml(s.id)}',1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+            <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalOwed('${escapeHtml(s.id)}',1)" class="w-7 h-7 rounded-lg bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">+</button>
           </div>
-        </div>` : ''}
+        </div>
         <div class="grid grid-cols-2 gap-2.5 text-xs">
           <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-3">
             <div class="text-gray-400">年應休慰</div>
@@ -1498,24 +1552,24 @@
             <div class="text-lg font-bold text-white mt-0.5">${st.yrComfortUsed} / <span class="${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</span> 天</div>
           </div>
         </div>
-        ${admin ? `<div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="grid grid-cols-2 gap-2 text-xs">
           <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3 py-2 flex items-center justify-between gap-1.5">
             <span class="text-cyan-300 font-bold">已慰微調</span>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+              <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">-</button>
               <span class="min-w-[22px] text-center font-bold text-cyan-300">${fmtSign(st.comfortUsedAdj)}</span>
-              <button type="button" onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+              <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalComfortUsed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">+</button>
             </div>
           </div>
           <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl px-3 py-2 flex items-center justify-between gap-1.5">
             <span class="text-emerald-300 font-bold">未慰微調</span>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">-</button>
+              <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">-</button>
               <span class="min-w-[22px] text-center font-bold text-emerald-300">${fmtSign(st.comfortRemainAdj)}</span>
-              <button type="button" onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold">+</button>
+              <button type="button" ${isAdmin()?'':'disabled'} onclick="window.adjustModalComfortRemain('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white font-bold disabled:opacity-30 disabled:pointer-events-none">+</button>
             </div>
           </div>
-        </div>` : ''}
+        </div>
         <div class="bg-[#121212] border border-[#2d2d2d] rounded-xl p-2.5 text-xs space-y-1">
           <div class="text-gray-400 font-bold">本月代碼統計</div>
           <div class="flex flex-wrap gap-1.5">` + Object.entries(counts).map(([k, v]) => {
