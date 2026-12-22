@@ -94,7 +94,7 @@
         </div>
         <div class="space-y-2">
           <label class="block text-xs font-bold text-gray-300">輸入檢視、值星或管理員通行碼</label>
-          <input id="passcodeVerifyInput" type="password" placeholder="請輸入通行碼" class="w-full bg-[#121613] border border-[#2d3830] rounded-xl px-3 py-2 text-sm text-white" />
+          <input id="passcodeVerifyInput" type="password" placeholder="請輸入通行碼（已核准管理員可留空直接進入）" class="w-full bg-[#121613] border border-[#2d3830] rounded-xl px-3 py-2 text-sm text-white" />
           <button id="verifyPasscodeBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition disabled:opacity-50">驗證並進入</button>
           <button id="switchAccountBtn" type="button" class="w-full py-2 rounded-xl bg-[#222723] hover:bg-[#2b322c] text-gray-200 text-xs font-bold transition">登出切換帳號</button>
         </div>
@@ -490,7 +490,7 @@
     let dragSoldierIdx = null, currentUser = null, sessionRole = 'none';
     let authMode = 'login', approvedRecord = { account:'', rank:'', name:'', role:'viewer', status:'approved', docId:'' };
     let showDutyPoolPanel = true;
-    let openBlockColPanels = new Set(); // 每日刷新／換日／複製前日自動重置，只存記憶體
+    let openBlockColPanels = new Set();
     let dutyShiftMode = 'auto', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer:'view1234', duty:'duty1234', admin:'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
@@ -634,8 +634,8 @@
       approvedRecord = { ...approvedRecord, ...rec, role: normalizeRole(rec.role) };
       document.getElementById('authLoginRegisterStep').classList.add('hidden');
       document.getElementById('authPasscodeStep').classList.remove('hidden');
-      document.getElementById('gateSubtitle').textContent = '最高管理員已通過審核，請輸入通行碼';
-      document.getElementById('approvedAccountText').textContent = `${approvedRecord.account||'account'} (${rec.role||'viewer'})`;
+      document.getElementById('gateSubtitle').textContent = '帳號已核准，請輸入通行碼（或直接進入）';
+      document.getElementById('approvedAccountText').textContent = `${approvedRecord.account||'account'} (${approvedRecord.role||'viewer'})`;
       document.getElementById('approvedProfileText').textContent = `${approvedRecord.rank||''} ${approvedRecord.name||''}`.trim() || '未填寫';
       document.getElementById('extraRankInput').value = approvedRecord.rank || '';
       document.getElementById('extraNameInput').value = approvedRecord.name || '';
@@ -653,18 +653,29 @@
     }
 
     async function resolveGoogleRecord(user) {
-      const email = (user.email || '').toLowerCase();
+      const email = (user.email || '').trim().toLowerCase();
       const uidDocId = `uid_${user.uid}`;
       let rec = { account: email || user.uid, rank:'', name:user.displayName||'', role:'viewer', status:'approved', docId:uidDocId };
       if (!db) return rec;
       try {
+        const candidates = [];
         const byUid = await getDoc(doc(db, 'access_requests', uidDocId));
-        if (byUid.exists()) return { ...rec, ...byUid.data(), docId:uidDocId };
+        if (byUid.exists()) candidates.push({ id:byUid.id, ...byUid.data() });
         if (email) {
           const byEmail = await getDoc(doc(db, 'access_requests', email));
-          if (byEmail.exists()) return { ...rec, ...byEmail.data(), docId:email };
+          if (byEmail.exists()) candidates.push({ id:byEmail.id, ...byEmail.data() });
         }
-      } catch (e) { console.warn('查詢 Google 權限紀錄略過：', e); }
+        if (candidates.length === 0) {
+          const snap = await getDocs(collection(db, 'access_requests'));
+          snap.forEach(d => {
+            const data = d.data() || {};
+            const dEmail = String(data.email || data.account || '').trim().toLowerCase();
+            if (data.uid === user.uid || (email && dEmail === email)) candidates.push({ id:d.id, ...data });
+          });
+        }
+        const matched = candidates.find(c => normalizeRole(c.role) === 'admin') || candidates[0];
+        if (matched) rec = { ...rec, ...matched, docId:matched.id || uidDocId };
+      } catch (e) { console.warn('查詢帳號權限紀錄失敗：', e); }
       return rec;
     }
 
@@ -720,8 +731,10 @@
       try {
         if (currentUser) await loadAuthConfig();
         let role = code===authConfigPasswords.admin?'admin':code===authConfigPasswords.duty?'duty':code===authConfigPasswords.viewer?'viewer':'';
+        const approvedRole = normalizeRole(approvedRecord.role);
+        if (!role && approvedRecord.status === 'approved' && approvedRole === 'admin' && !code) role = 'admin';
+        if (approvedRole === 'admin' && role === 'viewer') role = 'admin';
         if (!role) { msgEl.textContent = '通行碼錯誤，請重新確認'; return; }
-        if (role === 'viewer' && approvedRecord.role === 'admin') role = 'admin';
         enterSystemWithRole(role);
       } finally { btn.disabled = false; }
     };
