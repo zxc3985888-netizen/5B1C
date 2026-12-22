@@ -949,7 +949,7 @@
       const comfortUsedAdj = typeof state.comfortAdjustments?.[yr]?.used?.[s.id] === 'number' ? state.comfortAdjustments[yr].used[s.id] : 0;
       const comfortRemainAdj = typeof state.comfortAdjustments?.[yr]?.remain?.[s.id] === 'number' ? state.comfortAdjustments[yr].remain[s.id] : 0;
       const hasYearBaseline = Object.prototype.hasOwnProperty.call(state.comfortYearBaselines?.[yr] || {}, s.id);
-      const yrBaseline = hasYearBaseline ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (yr === '2026' ? (Number(s.histComfort) || 0) : 0);
+      const yrBaseline = hasYearBaseline ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (Number(s.histComfort) || 0);
       const yrComfortUsed = yrBaseline + yrComfort + comfortUsedAdj;
       const yrComfortRemain = (Number(s.annualComfort) || 0) - yrComfortUsed + comfortRemainAdj;
       return { prevOwed, adj: delta.adj, owed, yrComfortUsed, comfortUsedAdj, comfortRemainAdj, yrComfortRemain };
@@ -964,7 +964,7 @@
       a.click();
       state.comfortAdjustments[yr] = { used: {}, remain: {} };
       state.comfortYearBaselines[yr] = {};
-      state.soldiers.forEach(s => { state.comfortYearBaselines[yr][s.id] = 0; });
+      state.soldiers.forEach(s => { state.comfortYearBaselines[yr][s.id] = 0; s.histComfort = 0; });
       scheduleCloudPush('schedule'); renderAll(); showToast(`已備份並歸零 ${yr} 年慰勞假`);
     };
     const getMonthRec = () => {
@@ -1617,8 +1617,20 @@
         histComfort: Number(document.getElementById('sHistComfort').value) || 0,
       };
       if (!payload.rank || !payload.name) return;
-      if (id) { const s = state.soldiers.find(x => x.id === id); if (s) Object.assign(s, payload); }
-      else state.soldiers.push({ id: 'p_' + Date.now(), ...payload });
+      const yr = state.currentMonth.slice(0, 4);
+      state.comfortYearBaselines = state.comfortYearBaselines || {};
+      state.comfortYearBaselines[yr] = state.comfortYearBaselines[yr] || {};
+      if (id) {
+        const s = state.soldiers.find(x => x.id === id);
+        if (s) {
+          Object.assign(s, payload);
+          state.comfortYearBaselines[yr][s.id] = payload.histComfort;
+        }
+      } else {
+        const newId = 'p_' + Date.now();
+        state.soldiers.push({ id: newId, ...payload });
+        state.comfortYearBaselines[yr][newId] = payload.histComfort;
+      }
       closeModal('soldierModal'); scheduleCloudPush('schedule'); renderAll(); showToast('已儲存人員資料');
     };
     document.getElementById('addCodeBtn').onclick = () => {
