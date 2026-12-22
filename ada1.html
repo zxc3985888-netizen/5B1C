@@ -664,7 +664,7 @@
 
     let dragSoldierIdx = null;
     let state = createDemoState(), hasLocalCache = false, isPointerDown = false;
-    let isApplyingLeave = false, isApplyingDuty = false;
+    let isApplyingLeave = false, isApplyingDuty = false, lastAppliedLeaveRev = -1, lastAppliedDutyRev = -1;
     const pushing = { leave: false, duty: false };
     const dirty = { leave: false, duty: false };
     const debounceTimers = { leave: null, duty: null };
@@ -762,6 +762,9 @@
         currentMonth: state.currentMonth || '2026-12',
         dutyBlocks: normalizeDutyBlocks(state.dutyBlocks),
         dutyRecords: state.dutyRecords || {},
+        openBlockPanels: Array.from(openBlockColPanels),
+        dutyShiftMode: dutyShiftMode || 'idle',
+        dutyManualShift: dutyManualShift || '1012',
         rev: Number(state.dutyRev) || 0,
         updatedAt: Date.now()
       };
@@ -825,8 +828,9 @@
     function applyRemoteLeave(data) {
       if (!data || !Array.isArray(data.soldiers)) return;
       const incomingRev = Number(data.rev) || 0;
-      if (!dirty.leave && incomingRev < (Number(state.leaveRev) || 0) && data.updatedAt && data.updatedAt <= state.updatedAt) return;
+      if (dirty.leave && incomingRev <= (Number(state.leaveRev) || 0)) return;
       isApplyingLeave = true;
+      lastAppliedLeaveRev = incomingRev;
       state = {
         ...state,
         currentMonth: data.currentMonth || state.currentMonth,
@@ -851,8 +855,18 @@
     function applyRemoteDuty(data) {
       if (!data) return;
       const incomingRev = Number(data.rev) || 0;
-      if (!dirty.duty && incomingRev < (Number(state.dutyRev) || 0) && data.updatedAt && data.updatedAt <= state.updatedAt) return;
+      if (dirty.duty && incomingRev <= (Number(state.dutyRev) || 0)) return;
       isApplyingDuty = true;
+      lastAppliedDutyRev = incomingRev;
+      if (Array.isArray(data.openBlockPanels)) {
+        openBlockColPanels = new Set(data.openBlockPanels.filter(Boolean));
+      }
+      if (data.dutyShiftMode && ['idle', 'auto', 'manual'].includes(data.dutyShiftMode)) {
+        dutyShiftMode = data.dutyShiftMode;
+      }
+      if (data.dutyManualShift && SHIFTS.includes(data.dutyManualShift)) {
+        dutyManualShift = data.dutyManualShift;
+      }
       state = {
         ...state,
         dutyBlocks: normalizeDutyBlocks(data.dutyBlocks || state.dutyBlocks),
@@ -1331,11 +1345,13 @@
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = mode === 'manual' ? 'manual' : (mode === 'auto' ? 'auto' : 'idle');
       if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
+      scheduleCloudPush('duty');
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     window.setDutyManualShift = (shift) => {
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = 'manual'; dutyManualShift = shift;
+      scheduleCloudPush('duty');
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
@@ -1662,7 +1678,7 @@
     window.addEventListener('pointerup', () => { isPointerDown = false; });
     window.addEventListener('resize', applyResponsiveTableScale);
 
-    window.dutyToggleColDetect = (blockId, rowKey) => { const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); renderDutyTab(getMonthMeta(state.currentMonth)); };
+    window.dutyToggleColDetect = (blockId, rowKey) => { if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法切換亮燈', true); const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyInsName = (id, n) => { if (!canEditDuty()) return; const ta = document.getElementById('duty_ta_' + id); if (!ta) return; const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length; ta.value = ta.value.slice(0, s) + n + ta.value.slice(e); getDutyDayObj(state.dutyDay).texts[id] = ta.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyAddTextCol = (id) => { if (!canEditDuty()) return; const b = state.dutyBlocks.find(x => x.id === id); if (!b) return; b.cols = b.cols || ['欄位1']; b.cols.push(`欄位${b.cols.length + 1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyAddTextRow = (id) => { if (!canEditDuty()) return; const b = state.dutyBlocks.find(x => x.id === id); if (!b) return; b.rows = b.rows || SHIFTS.slice(); b.rows.push(`列${b.rows.length + 1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
