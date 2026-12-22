@@ -34,7 +34,6 @@
     .drag-handle { cursor:grab; touch-action:none; user-select:none; }
     .roster-row-dragging { opacity:0.45; }
     .roster-row-over { outline:2px dashed #34d399; outline-offset:-2px; }
-    .duty-hit { outline:2px solid #34d399; }
     .no-scrollbar::-webkit-scrollbar { display:none; }
     .no-scrollbar { -ms-overflow-style:none; scrollbar-width:none; }
     @keyframes fadeUp { from { transform:translateY(12px); opacity:0; } to { transform:translateY(0); opacity:1; } }
@@ -44,7 +43,7 @@
 </head>
 <body class="flex flex-col bg-[#121212] text-gray-200" style="height:100dvh;min-height:100dvh;">
 
-  <!-- 入口：帳號登入 / 自助註冊 / 核准後通行碼三段式 -->
+  <!-- 三段式入口 -->
   <div id="authGate" class="fixed inset-0 z-50 bg-[#0b0f0c] flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-[#171b18] border border-[#2a332d] rounded-2xl p-5 space-y-4 shadow-2xl">
       <div>
@@ -70,9 +69,9 @@
           <label class="block text-xs font-bold text-gray-300 mb-1">密碼（至少 6 碼）</label>
           <input id="authPasswordInput" type="password" placeholder="請輸入密碼" class="w-full bg-[#121613] border border-[#2d3830] rounded-xl px-3 py-2 text-sm text-white" />
         </div>
-        <button id="authPrimarySubmitBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition">登入系統</button>
+        <button id="authPrimarySubmitBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition disabled:opacity-50">登入系統</button>
         <div class="text-center text-[11px] text-gray-500">或</div>
-        <button id="googleLoginBtn" type="button" class="w-full py-2.5 rounded-xl bg-white hover:bg-gray-200 text-black text-sm font-bold transition">使用 Google 帳號登入</button>
+        <button id="googleLoginBtn" type="button" class="w-full py-2.5 rounded-xl bg-white hover:bg-gray-200 text-black text-sm font-bold transition disabled:opacity-50">使用 Google 帳號登入</button>
       </div>
 
       <div id="authPasscodeStep" class="hidden space-y-3">
@@ -96,7 +95,7 @@
         <div class="space-y-2">
           <label class="block text-xs font-bold text-gray-300">輸入檢視、值星或管理員通行碼</label>
           <input id="passcodeVerifyInput" type="password" placeholder="請輸入通行碼" class="w-full bg-[#121613] border border-[#2d3830] rounded-xl px-3 py-2 text-sm text-white" />
-          <button id="verifyPasscodeBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition">驗證並進入</button>
+          <button id="verifyPasscodeBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition disabled:opacity-50">驗證並進入</button>
           <button id="switchAccountBtn" type="button" class="w-full py-2 rounded-xl bg-[#222723] hover:bg-[#2b322c] text-gray-200 text-xs font-bold transition">登出切換帳號</button>
         </div>
       </div>
@@ -128,9 +127,9 @@
     <div id="scheduleToolbar" class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
       <div class="flex items-center gap-1.5 shrink-0">
         <div class="flex items-center bg-[#121212] border border-[#3a3a3a] rounded-lg px-1 py-0.5">
-          <button id="prevMonthBtn" type="button" class="p-0.5 text-gray-400 hover:text-white" title="上個月"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>
+          <button id="prevMonthBtn" type="button" class="p-0.5 text-gray-400 hover:text-white" title="上個月">&lt;</button>
           <input type="month" id="monthPicker" value="2026-12" class="bg-transparent text-xs font-bold text-white w-[104px] text-center focus:outline-none [color-scheme:dark]" />
-          <button id="nextMonthBtn" type="button" class="p-0.5 text-gray-400 hover:text-white" title="下個月"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+          <button id="nextMonthBtn" type="button" class="p-0.5 text-gray-400 hover:text-white" title="下個月">&gt;</button>
         </div>
         <span id="rocBadge" class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">115年12月</span>
         <button id="openHolidayBtn" type="button" class="admin-only px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[11px] font-bold">🎉 國定假日</button>
@@ -260,7 +259,7 @@
   </main>
 
   <nav class="bg-[#1a1a1a] border-t border-[#2d2d2d] flex items-center shrink-0 z-40 min-h-[48px] overflow-x-auto no-scrollbar" style="padding-bottom:env(safe-area-inset-bottom,0px);">
-    <div class="flex items-center h-full px-1 border-r border-[#2d2d2d]"><div class="w-8 h-8 flex items-center justify-center text-emerald-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg></div></div>
+    <div class="flex items-center h-full px-1 border-r border-[#2d2d2d]"><div class="w-8 h-8 flex items-center justify-center text-emerald-400">☰</div></div>
     <button data-tab="schedule" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">排假表</button>
     <button data-tab="duty" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">勤務課表</button>
     <button data-tab="roster" type="button" class="sheet-tab admin-only h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">人員總覽</button>
@@ -274,8 +273,8 @@
       <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between"><h3 class="text-sm font-bold text-cyan-300">＋新增課表</h3><button onclick="closeModal('dutyTextTableModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button></div>
       <div class="p-4 space-y-3">
         <div><label class="block text-xs font-bold text-gray-300 mb-1">表格標題</label><input id="dutyTextTableTitleInput" type="text" placeholder="例如：戰術課表、器材交接表" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
-        <div><label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔，可隨時修改）</label><input id="dutyTextTableRowsInput" type="text" value="2402,0204,0406,0608,0810,1012,1214,1416,1618,1820,2022,2224" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
-        <div><label class="block text-xs font-bold text-gray-300 mb-1">欄位標題（以逗號分隔，可隨時修改）</label><input id="dutyTextTableColsInput" type="text" value="欄位1,欄位2" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
+        <div><label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔）</label><input id="dutyTextTableRowsInput" type="text" value="2402,0204,0406,0608,0810,1012,1214,1416,1618,1820,2022,2224" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
+        <div><label class="block text-xs font-bold text-gray-300 mb-1">欄位標題（以逗號分隔）</label><input id="dutyTextTableColsInput" type="text" value="欄位1,欄位2" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
       </div>
       <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2"><button onclick="closeModal('dutyTextTableModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button><button id="dutyTextTableConfirmBtn" type="button" class="px-4 py-1.5 rounded-lg bg-cyan-500 text-black text-xs font-bold">新增</button></div>
     </div>
@@ -285,8 +284,8 @@
       <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between"><h3 class="text-sm font-bold text-indigo-300">＋新增文字表格（下拉選單）</h3><button onclick="closeModal('dutySelectTableModal')" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button></div>
       <div class="p-4 space-y-3">
         <div><label class="block text-xs font-bold text-gray-300 mb-1">表格標題</label><input id="dutySelectTableTitleInput" type="text" placeholder="例如：備勤表、器材交接表" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
-        <div><label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔，可隨時修改）</label><input id="dutySelectTableRowsInput" type="text" value="2402,0204,0406,0608,0810,1012,1214,1416,1618,1820,2022,2224" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
-        <div><label class="block text-xs font-bold text-gray-300 mb-1">欄位標題（以逗號分隔，可隨時修改）</label><input id="dutySelectTableColsInput" type="text" value="欄位1,欄位2" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
+        <div><label class="block text-xs font-bold text-gray-300 mb-1">列標籤（以逗號分隔）</label><input id="dutySelectTableRowsInput" type="text" value="2402,0204,0406,0608,0810,1012,1214,1416,1618,1820,2022,2224" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
+        <div><label class="block text-xs font-bold text-gray-300 mb-1">欄位標題（以逗號分隔）</label><input id="dutySelectTableColsInput" type="text" value="欄位1,欄位2" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-1.5 text-sm text-white" /></div>
       </div>
       <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2"><button onclick="closeModal('dutySelectTableModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button><button id="dutySelectTableConfirmBtn" type="button" class="px-4 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-bold">新增</button></div>
     </div>
@@ -405,6 +404,13 @@
       { id:'meal', type:'slots', title:'打飯班', periods:['早','中','晚'], count:3 }
     ];
 
+    function normalizeRole(rawRole) {
+      const r = String(rawRole || '').trim().toLowerCase();
+      if (r === 'super admin' || r === 'super_admin' || r === 'admin') return 'admin';
+      if (r === 'duty') return 'duty';
+      return 'viewer';
+    }
+
     function normalizeDutyBlocks(blocks) {
       const list = Array.isArray(blocks) && blocks.length ? blocks.slice() : JSON.parse(JSON.stringify(DEFAULT_DUTY_BLOCKS));
       let hasShifts = false;
@@ -482,10 +488,9 @@
     let state = createDemoState(), hasLocalCache = false, isPointerDown = false, isApplyingRemote = false, isPushing = false;
     let hasDirtySync = false, pushTimer = null, pendingPushScope = 'duty', unsubscribeSnapshot = null;
     let dragSoldierIdx = null, currentUser = null, sessionRole = 'none';
-    let authMode = 'login', approvedRecord = { account:'', rank:'', name:'', role:'viewer', status:'approved' };
+    let authMode = 'login', approvedRecord = { account:'', rank:'', name:'', role:'viewer', status:'approved', docId:'' };
     let showDutyPoolPanel = true;
-    // 每日刷新／換日／複製前日自動重置，只存記憶體
-    let openBlockColPanels = new Set();
+    let openBlockColPanels = new Set(); // 每日刷新／換日／複製前日自動重置，只存記憶體
     let dutyShiftMode = 'auto', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer:'view1234', duty:'duty1234', admin:'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
@@ -615,7 +620,7 @@
       try { const snap = await getDoc(authConfigDocRef); if (snap.exists()) { const d = snap.data(); authConfigPasswords = { viewer:d.viewerPassword||'view1234', duty:d.dutyPassword||'duty1234', admin:d.adminPassword||'admin1234' }; } } catch {}
     }
 
-    // 三段式入口
+    // 三段式入口與權限解析
     function setAuthTab(mode) {
       authMode = mode; const isReg = mode === 'register';
       document.getElementById('tabModeLogin').className = !isReg ? 'py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white' : 'py-1.5 rounded-lg text-xs font-bold text-gray-400 hover:text-white';
@@ -626,11 +631,11 @@
       document.getElementById('entryMsg').textContent = '';
     }
     function showPasscodeStep(rec) {
-      approvedRecord = { ...approvedRecord, ...rec };
+      approvedRecord = { ...approvedRecord, ...rec, role: normalizeRole(rec.role) };
       document.getElementById('authLoginRegisterStep').classList.add('hidden');
       document.getElementById('authPasscodeStep').classList.remove('hidden');
       document.getElementById('gateSubtitle').textContent = '最高管理員已通過審核，請輸入通行碼';
-      document.getElementById('approvedAccountText').textContent = `${approvedRecord.account||'account'} (${approvedRecord.role||'viewer'})`;
+      document.getElementById('approvedAccountText').textContent = `${approvedRecord.account||'account'} (${rec.role||'viewer'})`;
       document.getElementById('approvedProfileText').textContent = `${approvedRecord.rank||''} ${approvedRecord.name||''}`.trim() || '未填寫';
       document.getElementById('extraRankInput').value = approvedRecord.rank || '';
       document.getElementById('extraNameInput').value = approvedRecord.name || '';
@@ -647,52 +652,105 @@
       showToast(`已進入${role==='admin'?'管理員':role==='duty'?'值星':'檢視'}模式`);
     }
 
+    async function resolveGoogleRecord(user) {
+      const email = (user.email || '').toLowerCase();
+      const uidDocId = `uid_${user.uid}`;
+      let rec = { account: email || user.uid, rank:'', name:user.displayName||'', role:'viewer', status:'approved', docId:uidDocId };
+      if (!db) return rec;
+      try {
+        const byUid = await getDoc(doc(db, 'access_requests', uidDocId));
+        if (byUid.exists()) return { ...rec, ...byUid.data(), docId:uidDocId };
+        if (email) {
+          const byEmail = await getDoc(doc(db, 'access_requests', email));
+          if (byEmail.exists()) return { ...rec, ...byEmail.data(), docId:email };
+        }
+      } catch (e) { console.warn('查詢 Google 權限紀錄略過：', e); }
+      return rec;
+    }
+
     document.getElementById('tabModeLogin').onclick = () => setAuthTab('login');
     document.getElementById('tabModeRegister').onclick = () => setAuthTab('register');
     document.getElementById('toggleExtraProfileBtn').onclick = () => document.getElementById('extraProfileFields').classList.toggle('hidden');
+
     document.getElementById('authPrimarySubmitBtn').onclick = async () => {
+      const msgEl = document.getElementById('entryMsg');
+      const btn = document.getElementById('authPrimarySubmitBtn');
       const acct = (document.getElementById('authAccountInput').value||'').trim().replace(/@.*$/,'');
       const pwd = document.getElementById('authPasswordInput').value||'';
-      if (!/^[a-zA-Z0-9_]{3,32}$/.test(acct)) return (document.getElementById('entryMsg').textContent = '自訂帳號僅限英數與底線（3～32 碼）');
-      if (pwd.length < 6) return (document.getElementById('entryMsg').textContent = '密碼至少需 6 碼');
-      if (authMode === 'register') {
-        const rank = document.getElementById('regRankInput').value.trim(), name = document.getElementById('regNameInput').value.trim();
-        if (!rank || !name) return (document.getElementById('entryMsg').textContent = '自助註冊需填寫級職與姓名');
-        if (db) await setDoc(doc(db,'access_requests',acct),{account:acct,virtualEmail:`${acct}@5b1c.local`,rank,name,status:'pending',role:'viewer',updatedAt:serverTimestamp()},{merge:true});
-        document.getElementById('entryMsg').textContent = '已送出註冊，請等待管理員審核'; return;
-      }
-      let rec = { account:acct, rank:'', name:'', role:'viewer', status:'approved' };
-      if (db) { const snap = await getDoc(doc(db,'access_requests',acct)); if (snap.exists()) rec = { ...rec, ...snap.data() }; }
-      if (rec.status === 'pending') return (document.getElementById('entryMsg').textContent = '此帳號仍在等待管理員審核');
-      showPasscodeStep(rec);
+      if (!/^[a-zA-Z0-9_]{3,32}$/.test(acct)) { msgEl.textContent = '自訂帳號僅限英數與底線（3～32 碼）'; return; }
+      if (pwd.length < 6) { msgEl.textContent = '密碼至少需 6 碼'; return; }
+
+      btn.disabled = true; const orig = btn.textContent; btn.textContent = '處理中...'; msgEl.textContent = '';
+      try {
+        if (authMode === 'register') {
+          const rank = document.getElementById('regRankInput').value.trim(), name = document.getElementById('regNameInput').value.trim();
+          if (!rank || !name) { msgEl.textContent = '自助註冊需填寫級職與姓名'; return; }
+          if (db) await setDoc(doc(db,'access_requests',acct),{account:acct,virtualEmail:`${acct}@5b1c.local`,rank,name,status:'pending',role:'viewer',updatedAt:serverTimestamp()},{merge:true});
+          msgEl.textContent = '已送出註冊，請等待管理員審核'; return;
+        }
+        let rec = { account:acct, rank:'', name:'', role:'viewer', status:'approved', docId:acct };
+        if (db) {
+          try { const snap = await getDoc(doc(db,'access_requests',acct)); if (snap.exists()) rec = { ...rec, ...snap.data(), docId:acct }; }
+          catch (e) { console.warn('讀取帳號紀錄略過：', e); }
+        }
+        if (rec.status === 'pending') { msgEl.textContent = '此帳號仍在等待管理員審核'; return; }
+        showPasscodeStep(rec);
+      } catch (e) {
+        msgEl.textContent = `登入失敗：${e?.code || e?.message || '請檢查網路或權限'}`;
+      } finally { btn.disabled = false; btn.textContent = orig; }
     };
+
     document.getElementById('saveExtraProfileBtn').onclick = async () => {
       approvedRecord.rank = document.getElementById('extraRankInput').value.trim();
       approvedRecord.name = document.getElementById('extraNameInput').value.trim();
       document.getElementById('approvedProfileText').textContent = `${approvedRecord.rank} ${approvedRecord.name}`.trim() || '未填寫';
-      if (db && approvedRecord.account) await setDoc(doc(db,'access_requests',approvedRecord.account),{rank:approvedRecord.rank,name:approvedRecord.name,updatedAt:serverTimestamp()},{merge:true});
+      const targetId = approvedRecord.docId || approvedRecord.account;
+      if (db && targetId) {
+        try { await setDoc(doc(db,'access_requests',targetId),{rank:approvedRecord.rank,name:approvedRecord.name,updatedAt:serverTimestamp()},{merge:true}); }
+        catch { showToast('本機已更新，雲端補設待權限', true); return; }
+      }
       showToast('已儲存級職姓名');
     };
+
     document.getElementById('verifyPasscodeBtn').onclick = async () => {
+      const msgEl = document.getElementById('entryMsg');
+      const btn = document.getElementById('verifyPasscodeBtn');
       const code = (document.getElementById('passcodeVerifyInput').value||'').trim();
-      if (currentUser) await loadAuthConfig();
-      const role = code===authConfigPasswords.admin?'admin':code===authConfigPasswords.duty?'duty':code===authConfigPasswords.viewer?'viewer':'';
-      if (!role) return (document.getElementById('entryMsg').textContent = '通行碼錯誤，請重新確認');
-      enterSystemWithRole(role);
+      btn.disabled = true; msgEl.textContent = '';
+      try {
+        if (currentUser) await loadAuthConfig();
+        let role = code===authConfigPasswords.admin?'admin':code===authConfigPasswords.duty?'duty':code===authConfigPasswords.viewer?'viewer':'';
+        if (!role) { msgEl.textContent = '通行碼錯誤，請重新確認'; return; }
+        if (role === 'viewer' && approvedRecord.role === 'admin') role = 'admin';
+        enterSystemWithRole(role);
+      } finally { btn.disabled = false; }
     };
+
     document.getElementById('switchAccountBtn').onclick = async () => {
       stopRealtimeListener(); if (auth && currentUser) try { await signOut(auth); } catch {}
+      approvedRecord = { account:'', rank:'', name:'', role:'viewer', status:'approved', docId:'' };
       document.getElementById('authPasscodeStep').classList.add('hidden');
       document.getElementById('authLoginRegisterStep').classList.remove('hidden');
       document.getElementById('passcodeVerifyInput').value = ''; setAuthTab('login');
     };
+
     document.getElementById('googleLoginBtn').onclick = async () => {
-      if (!auth) return;
+      const msgEl = document.getElementById('entryMsg'), btn = document.getElementById('googleLoginBtn');
+      if (!auth) { msgEl.textContent = '尚未初始化 Firebase Auth'; return; }
+      btn.disabled = true; msgEl.textContent = '正在開啟 Google 登入...';
       const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt:'select_account' });
-      try { const cred = await signInWithPopup(auth, provider); showPasscodeStep({ account:cred.user.email||cred.user.uid, name:cred.user.displayName||'', role:'viewer', status:'approved' }); }
-      catch (e) { if (e?.code==='auth/popup-blocked') await signInWithRedirect(auth, provider); else document.getElementById('entryMsg').textContent = `Google 登入失敗（${e?.code||'err'}）`; }
+      try {
+        const cred = await signInWithPopup(auth, provider);
+        const rec = await resolveGoogleRecord(cred.user);
+        if (rec.status === 'pending') { msgEl.textContent = '此 Google 帳號仍在等待管理員審核'; return; }
+        showPasscodeStep(rec);
+      } catch (e) {
+        if (e?.code==='auth/popup-blocked') await signInWithRedirect(auth, provider);
+        else msgEl.textContent = `Google 登入失敗（${e?.code||'err'}）`;
+      } finally { btn.disabled = false; }
     };
     if (auth) getRedirectResult(auth).catch(()=>{});
+
     document.getElementById('logoutBtn').onclick = async () => {
       if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
       if (hasDirtySync && currentUser && (isAdmin()||isDutyOnly())) { const ok = await pushToCloud(pendingPushScope, true); if (!ok && !confirm('尚有未同步至雲端的變更，確定仍要返回入口？')) return; }
@@ -814,7 +872,6 @@
     const dutyPersonLabel = (sid,day) => { const s = state.soldiers.find(x=>x.id===sid); if(!s)return''; const c = getCodeObj(getCell(sid,day)); return `${s.rank} ${s.name}${c&&!['incamp','duty_stay','duty_guard'].includes(c.category)?`(${c.label})`:''}`; };
     const dutyOpts = (day,ppl,sel) => `<option value="">-- 未排 --</option>` + ppl.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===sel?'selected':''}>${escapeHtml(dutyPersonLabel(p.id,day))}</option>`).join('');
 
-    // 渲染
     function renderAll() {
       const meta = getMonthMeta(state.currentMonth);
       document.getElementById('monthPicker').value = state.currentMonth;
@@ -933,7 +990,6 @@
         }
 
         const rowDefs = isShift ? [] : getBlockColumnDetections(b, dayObj);
-        // 標題列圖示一致：○/● 名稱 (人數)，無灰色「非執勤中」，檢視模式鎖定不可按
         const toggles = rowDefs.map(row => {
           const active = openBlockColPanels.has(`${b.id}::${row.key}`);
           return `<button type="button" ${lightEditable?'':'disabled'} onclick="window.dutyToggleColDetect('${escapeHtml(b.id)}','${escapeHtml(row.key)}')" class="px-2 py-0.5 rounded text-[10px] font-bold border transition ${active?'bg-emerald-600 text-white border-emerald-400':'bg-[#252525] text-emerald-300 border-[#3d3d3d] hover:bg-[#333]'} disabled:opacity-50 disabled:cursor-not-allowed">${active?'●':'○'} ${escapeHtml(row.label)} (${row.ids.length})</button>`;
@@ -1023,10 +1079,12 @@
       const box = document.getElementById('accessRequestList'); if(!box||!db)return;
       if(!isAdmin())return(box.innerHTML='<div class="text-xs text-rose-400">僅管理員可查看</div>');
       if(!currentUser)return(box.innerHTML='<div class="text-xs text-gray-400">請先登入 Google 帳號</div>');
-      const snap = await getDocs(collection(db,'access_requests')); const rows=[]; snap.forEach(d=>rows.push({id:d.id,...d.data()}));
-      box.innerHTML = rows.length ? rows.map(r=>`<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex items-center justify-between gap-2 text-xs"><div><b>${escapeHtml(r.account||r.id)}</b> ${escapeHtml(r.rank||'')} ${escapeHtml(r.name||'')} <span class="text-emerald-300">(${r.status}/${r.role})</span></div><div class="flex gap-1"><button type="button" data-uid="${escapeHtml(r.id)}" data-role="viewer" class="acc-btn px-2 py-0.5 rounded bg-sky-800 text-white">檢視</button><button type="button" data-uid="${escapeHtml(r.id)}" data-role="duty" class="acc-btn px-2 py-0.5 rounded bg-indigo-700 text-white">值星</button><button type="button" data-uid="${escapeHtml(r.id)}" data-role="admin" class="acc-btn px-2 py-0.5 rounded bg-emerald-700 text-white">管理</button><button type="button" data-uid="${escapeHtml(r.id)}" class="acc-del px-2 py-0.5 rounded bg-rose-900 text-rose-100">刪</button></div></div>`).join('') : '<div class="text-xs text-gray-500">無紀錄</div>';
-      box.querySelectorAll('.acc-btn').forEach(b=>b.onclick=async()=>{await setDoc(doc(db,'access_requests',b.dataset.uid),{status:'approved',role:b.dataset.role,reviewedAt:serverTimestamp()},{merge:true});loadAccessRequests();});
-      box.querySelectorAll('.acc-del').forEach(b=>b.onclick=async()=>{if(!confirm('確定刪除？'))return;await deleteDoc(doc(db,'access_requests',b.dataset.uid));loadAccessRequests();});
+      try {
+        const snap = await getDocs(collection(db,'access_requests')); const rows=[]; snap.forEach(d=>rows.push({id:d.id,...d.data()}));
+        box.innerHTML = rows.length ? rows.map(r=>`<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex items-center justify-between gap-2 text-xs"><div><b>${escapeHtml(r.account||r.id)}</b> ${escapeHtml(r.rank||'')} ${escapeHtml(r.name||'')} <span class="text-emerald-300">(${r.status}/${r.role})</span></div><div class="flex gap-1"><button type="button" data-uid="${escapeHtml(r.id)}" data-role="viewer" class="acc-btn px-2 py-0.5 rounded bg-sky-800 text-white">檢視</button><button type="button" data-uid="${escapeHtml(r.id)}" data-role="duty" class="acc-btn px-2 py-0.5 rounded bg-indigo-700 text-white">值星</button><button type="button" data-uid="${escapeHtml(r.id)}" data-role="admin" class="acc-btn px-2 py-0.5 rounded bg-emerald-700 text-white">管理</button><button type="button" data-uid="${escapeHtml(r.id)}" class="acc-del px-2 py-0.5 rounded bg-rose-900 text-rose-100">刪</button></div></div>`).join('') : '<div class="text-xs text-gray-500">無紀錄</div>';
+        box.querySelectorAll('.acc-btn').forEach(b=>b.onclick=async()=>{await setDoc(doc(db,'access_requests',b.dataset.uid),{status:'approved',role:b.dataset.role,reviewedAt:serverTimestamp()},{merge:true});loadAccessRequests();});
+        box.querySelectorAll('.acc-del').forEach(b=>b.onclick=async()=>{if(!confirm('確定刪除？'))return;await deleteDoc(doc(db,'access_requests',b.dataset.uid));loadAccessRequests();});
+      } catch { box.innerHTML='<div class="text-xs text-rose-400">讀取審核清單失敗</div>'; }
     }
 
     document.getElementById('savePasswordsBtn').onclick = async () => {
