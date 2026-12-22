@@ -467,6 +467,34 @@
       </div>
     </div>
   </div>
+  <div id="editAccessProfileModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-violet-300">編輯帳號階級與姓名</h3>
+          <p id="editAccessUidHint" class="text-[10px] text-gray-400 break-all"></p>
+        </div>
+        <button onclick="closeModal('editAccessProfileModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <form id="editAccessProfileForm" class="p-4 space-y-3">
+        <input type="hidden" id="editAccessUid" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">級職</label>
+            <input id="editAccessRank" type="text" required placeholder="如：上士、中尉" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-300 mb-1">姓名</label>
+            <input id="editAccessName" type="text" required placeholder="如：王大明" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-2.5 py-1.5 text-sm text-white" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#2d2d2d]">
+          <button type="button" onclick="closeModal('editAccessProfileModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <div id="toastContainer" class="fixed bottom-14 right-3 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
@@ -1789,12 +1817,43 @@
       await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true });
       authConfigPasswords = { viewer: v, duty: d, admin: a }; showToast('已儲存三組通行碼');
     };
+    let accessDocsCache = new Map();
     const refreshAccessList = async () => {
       if (!adminGuard() || !db) return;
       const box = document.getElementById('accessRequestList');
       const snap = await getDocs(collection(db, 'access_requests'));
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      box.innerHTML = docs.map(d => `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 flex items-center justify-between gap-2 text-xs"><div><div class="font-bold text-white">${escapeHtml(d.rank||'')} ${escapeHtml(d.name||d.username||d.id)}</div><div class="text-[10px] text-gray-400">狀態:${escapeHtml(d.status||'pending')} / 身分:${escapeHtml(d.role||'viewer')}</div></div><div class="flex gap-1"><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','viewer')" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">檢視</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','duty')" class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[10px]">值星</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','admin')" class="px-1.5 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">管理</button><button type="button" onclick="window.delAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">刪</button></div></div>`).join('') || '<div class="text-xs text-gray-500">無申請紀錄</div>';
+      accessDocsCache = new Map(docs.map(d => [d.id, d]));
+      box.innerHTML = docs.map(d => `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 flex items-center justify-between gap-2 text-xs"><div><div class="font-bold text-white">${escapeHtml(d.rank||'')} ${escapeHtml(d.name||d.username||d.id)}</div><div class="text-[10px] text-gray-400">狀態:${escapeHtml(d.status||'pending')} / 身分:${escapeHtml(d.role||'viewer')}</div></div><div class="flex gap-1"><button type="button" onclick="window.openEditAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-violet-700 hover:bg-violet-600 text-white text-[10px] font-bold">編輯</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','viewer')" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">檢視</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','duty')" class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[10px]">值星</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','admin')" class="px-1.5 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">管理</button><button type="button" onclick="window.delAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">刪</button></div></div>`).join('') || '<div class="text-xs text-gray-500">無申請紀錄</div>';
+    };
+    window.openEditAccessDoc = (uid) => {
+      if (!adminGuard()) return;
+      const d = accessDocsCache.get(uid) || {};
+      document.getElementById('editAccessUid').value = uid;
+      document.getElementById('editAccessUidHint').textContent = `帳號：${d.username || d.email || uid}`;
+      document.getElementById('editAccessRank').value = d.rank || '';
+      document.getElementById('editAccessName').value = d.name || '';
+      openModal('editAccessProfileModal');
+    };
+    document.getElementById('editAccessProfileForm').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!adminGuard() || !db) return;
+      const uid = document.getElementById('editAccessUid').value;
+      const rank = document.getElementById('editAccessRank').value.trim();
+      const name = document.getElementById('editAccessName').value.trim();
+      if (!uid || !rank || !name) return showToast('請填寫完整的階級與姓名', true);
+      try {
+        await setDoc(doc(db, 'access_requests', uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true });
+        if (currentUser && currentUser.uid === uid) {
+          currentAccessDoc = { ...(currentAccessDoc || {}), rank, name };
+        }
+        closeModal('editAccessProfileModal');
+        await refreshAccessList();
+        showToast('已更新帳號階級與姓名');
+      } catch (err) {
+        console.error(err);
+        showToast('更新失敗，請檢查權限', true);
+      }
     };
     window.setAccessDoc = async (uid, status, role) => { if (!adminGuard()) return; await setDoc(doc(db, 'access_requests', uid), { status, role }, { merge: true }); refreshAccessList(); showToast('已更新授權'); };
     window.delAccessDoc = async (uid) => { if (!adminGuard()) return; await deleteDoc(doc(db, 'access_requests', uid)); refreshAccessList(); showToast('已刪除帳號紀錄'); };
