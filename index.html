@@ -105,13 +105,13 @@
         <p id="authErrorHint" class="hidden text-[11px] text-rose-300 bg-rose-950/50 border border-rose-700/50 rounded-lg px-3 py-2"></p>
       </div>
 
-      <!-- 步驟 2：等待站長審核 -->
+      <!-- 步驟 2：等待站長審核 / 錯誤診斷 -->
       <div id="authStepPending" class="hidden space-y-3">
         <div class="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200 space-y-1">
           <div class="font-bold">等待站長同意授權</div>
           <div id="pendingProfileText" class="text-[11px] text-amber-100"></div>
           <div id="pendingUidText" class="text-[11px] text-amber-300/80 break-all"></div>
-          <div id="pendingStatusText" class="text-[11px] text-amber-300/80"></div>
+          <div id="pendingStatusText" class="text-[11px] text-amber-300/80 break-all"></div>
         </div>
         <div class="flex gap-2">
           <button id="recheckAuthBtn" type="button" class="flex-1 py-2 rounded-xl bg-[#2d2d2d] hover:bg-[#3a3a3a] text-xs font-bold text-white">重新檢查</button>
@@ -512,6 +512,7 @@
       measurementId: "G-HNX7ETQRJZ"
     };
 
+    const SUPER_ADMIN_UID = 'e9uvSCzRQmSTuVyLh72BAtd0Zqb2';
     const VIRTUAL_DOMAIN = '5b1c.local';
     const STORAGE_KEY = 'roc_army_5b1c_sheet_v1';
     const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -543,40 +544,26 @@
       { id: 'meal', type: 'slots', title: '打飯班', periods: ['早','中','晚'], count: 3 }
     ];
 
-    function normalizeUsername(raw) {
-      const cleaned = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
-      return cleaned;
-    }
-    function usernameToVirtualEmail(raw) {
-      const u = normalizeUsername(raw);
-      return u ? `${u}@${VIRTUAL_DOMAIN}` : '';
-    }
+    function normalizeUsername(raw) { return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, ''); }
+    function usernameToVirtualEmail(raw) { const u = normalizeUsername(raw); return u ? `${u}@${VIRTUAL_DOMAIN}` : ''; }
     function extractUsernameFromEmail(email) {
       const e = String(email || '').trim().toLowerCase();
-      if (e.endsWith(`@${VIRTUAL_DOMAIN}`)) return e.slice(0, -(VIRTUAL_DOMAIN.length + 1));
-      return '';
+      return e.endsWith(`@${VIRTUAL_DOMAIN}`) ? e.slice(0, -(VIRTUAL_DOMAIN.length + 1)) : '';
     }
+    function cleanEnumValue(v) { return String(v || '').trim().replace(/^["']+|["']+$/g, '').toLowerCase(); }
+    function isSuperAdminUser(user) { return !!(user && user.uid === SUPER_ADMIN_UID); }
 
     function normalizeDutyBlocks(blocks) {
       const list = Array.isArray(blocks) && blocks.length ? blocks.slice() : JSON.parse(JSON.stringify(DEFAULT_DUTY_BLOCKS));
       let hasShifts = false;
       const normalized = list.map(b => {
-        if (b && (b.type === 'shifts' || b.id === 'shifts')) {
-          hasShifts = true;
-          return { ...b, id: 'shifts', type: 'shifts', title: '哨表' };
-        }
+        if (b && (b.type === 'shifts' || b.id === 'shifts')) { hasShifts = true; return { ...b, id: 'shifts', type: 'shifts', title: '哨表' }; }
         if (b && (b.type === 'text_table' || b.type === 'select_table')) {
-          return {
-            ...b,
-            rows: Array.isArray(b.rows) && b.rows.length ? b.rows : SHIFTS.slice(),
-            cols: Array.isArray(b.cols) && b.cols.length ? b.cols : ['欄位1', '欄位2']
-          };
+          return { ...b, rows: Array.isArray(b.rows) && b.rows.length ? b.rows : SHIFTS.slice(), cols: Array.isArray(b.cols) && b.cols.length ? b.cols : ['欄位1', '欄位2'] };
         }
         return b;
       });
-      if (!hasShifts) {
-        normalized.splice(Math.min(3, normalized.length), 0, { id: 'shifts', type: 'shifts', title: '哨表' });
-      }
+      if (!hasShifts) normalized.splice(Math.min(3, normalized.length), 0, { id: 'shifts', type: 'shifts', title: '哨表' });
       return normalized;
     }
 
@@ -639,13 +626,8 @@
     let state = createDemoState(), hasLocalCache = false, isPointerDown = false, isApplyingRemote = false, isPushing = false;
     let hasDirtySync = false, pushTimer = null, pendingPushScope = 'duty', unsubscribeSnapshot = null;
     let dragSoldierIdx = null, currentUser = null, currentAccessDoc = null, accountRole = 'none', sessionRole = 'none';
-    let authMode = 'login';
-    let showDutyPoolPanel = true;
-    let openBlockColPanels = new Set();
-    let dutyShiftMode = 'auto';
-    let dutyManualShift = '1012';
-    let dutyClockTimer = null;
-    let lastAutoShiftStamp = '';
+    let authMode = 'login', showDutyPoolPanel = true, openBlockColPanels = new Set();
+    let dutyShiftMode = 'auto', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer: 'view1234', duty: 'duty1234', admin: 'admin1234' };
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
 
@@ -656,7 +638,7 @@
       authConfigDocRef = doc(db, 'schedules', 'auth_config');
     } catch (err) { console.error(err); setSyncStatus('error', '設定錯誤'); }
 
-    const isAdmin = () => sessionRole === 'admin' && accountRole === 'admin';
+    const isAdmin = () => isSuperAdminUser(currentUser) || (sessionRole === 'admin' && accountRole === 'admin');
     const isDutyOnly = () => sessionRole === 'duty' && (accountRole === 'duty' || accountRole === 'admin');
     const canEditSchedule = () => isAdmin() && state.mode === 'admin';
     const canEditDuty = () => (isAdmin() || isDutyOnly()) && state.mode !== 'view';
@@ -670,8 +652,7 @@
       const wrap = document.getElementById('gridScrollContainer');
       const table = document.getElementById('scheduleTable');
       if (!wrap || !table) return;
-      const ratio = wrap.clientWidth / 760;
-      const zoomVal = Math.max(0.78, Math.min(1, Number(ratio.toFixed(2))));
+      const zoomVal = Math.max(0.78, Math.min(1, Number((wrap.clientWidth / 760).toFixed(2))));
       table.style.zoom = String(zoomVal);
     }
 
@@ -722,45 +703,24 @@
       if (scope === 'schedule' && !adminGuard('僅管理員可修改排假預劃表')) return false;
       if (scope === 'duty' && !(isAdmin() || isDutyOnly())) { if (showMsg) showToast('僅值星或管理員可修改勤務課表', true); return false; }
       if (!scheduleDocRef || !currentUser) return false;
-      if (isPushing) {
-        if (scope === 'schedule') pendingPushScope = 'schedule';
-        hasDirtySync = true;
-        return false;
-      }
-      isPushing = true;
-      setSyncStatus('syncing', '同步中');
+      if (isPushing) { if (scope === 'schedule') pendingPushScope = 'schedule'; hasDirtySync = true; return false; }
+      isPushing = true; setSyncStatus('syncing', '同步中');
       try {
         const payload = sanitizePayload(state);
-        state.updatedAt = payload.updatedAt;
-        saveLocalState();
+        state.updatedAt = payload.updatedAt; saveLocalState();
         if (isAdmin()) {
           await setDoc(scheduleDocRef, { ...payload, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
         } else {
-          await setDoc(scheduleDocRef, {
-            dutyBlocks: payload.dutyBlocks,
-            dutyRecords: payload.dutyRecords,
-            updatedAt: payload.updatedAt,
-            serverUpdatedAt: serverTimestamp(),
-            updatedBy: currentUser.uid
-          }, { merge: true });
+          await setDoc(scheduleDocRef, { dutyBlocks: payload.dutyBlocks, dutyRecords: payload.dutyRecords, updatedAt: payload.updatedAt, serverUpdatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
         }
-        hasDirtySync = false;
-        document.getElementById('cloudUploadBanner')?.classList.add('hidden');
-        setSyncStatus('live', '已連線即時同步');
-        if (showMsg) showToast('已同步至雲端');
-        return true;
+        hasDirtySync = false; document.getElementById('cloudUploadBanner')?.classList.add('hidden');
+        setSyncStatus('live', '已連線即時同步'); if (showMsg) showToast('已同步至雲端'); return true;
       } catch (err) {
-        console.error(err);
-        hasDirtySync = true;
-        setSyncStatus('error', '同步失敗');
-        if (showMsg) showToast('雲端寫入失敗，請檢查 Firestore 規則', true);
-        return false;
+        console.error(err); hasDirtySync = true; setSyncStatus('error', '同步失敗');
+        if (showMsg) showToast('雲端寫入失敗，請檢查 Firestore 規則', true); return false;
       } finally {
         isPushing = false;
-        if (pendingPushScope === 'schedule' && isAdmin()) {
-          pendingPushScope = 'duty';
-          pushToCloud('schedule', false);
-        }
+        if (pendingPushScope === 'schedule' && isAdmin()) { pendingPushScope = 'duty'; pushToCloud('schedule', false); }
       }
     }
 
@@ -771,11 +731,7 @@
       if (scope === 'schedule') pendingPushScope = 'schedule';
       if (pushTimer) clearTimeout(pushTimer);
       setSyncStatus('syncing', '同步中');
-      pushTimer = setTimeout(() => {
-        const s = pendingPushScope;
-        pendingPushScope = 'duty';
-        pushToCloud(s, false);
-      }, 450);
+      pushTimer = setTimeout(() => { const s = pendingPushScope; pendingPushScope = 'duty'; pushToCloud(s, false); }, 450);
     }
 
     async function pullFromCloudOnce(showMsg = false) {
@@ -818,21 +774,15 @@
         const snap = await getDoc(authConfigDocRef);
         if (snap.exists()) {
           const d = snap.data();
-          authConfigPasswords = {
-            viewer: d.viewerPassword || 'view1234',
-            duty: d.dutyPassword || 'duty1234',
-            admin: d.adminPassword || 'admin1234'
-          };
+          authConfigPasswords = { viewer: d.viewerPassword || 'view1234', duty: d.dutyPassword || 'duty1234', admin: d.adminPassword || 'admin1234' };
         }
       } catch {}
     }
 
     function setAuthError(msg = '') {
-      const el = document.getElementById('authErrorHint');
-      if (!el) return;
+      const el = document.getElementById('authErrorHint'); if (!el) return;
       if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
-      el.textContent = msg;
-      el.classList.remove('hidden');
+      el.textContent = msg; el.classList.remove('hidden');
     }
 
     function switchAuthMode(mode) {
@@ -855,20 +805,14 @@
 
     function getProviderSummary(user) {
       const providers = (user?.providerData || []).map(p => p.providerId);
-      return {
-        hasPassword: providers.includes('password'),
-        hasGoogle: providers.includes('google.com'),
-        providers
-      };
+      return { hasPassword: providers.includes('password'), hasGoogle: providers.includes('google.com'), providers };
     }
 
     async function checkAccessAndGate(user) {
       currentUser = user;
       stopRealtimeListener();
       if (!user) {
-        currentAccessDoc = null;
-        accountRole = 'none';
-        sessionRole = 'none';
+        currentAccessDoc = null; accountRole = 'none'; sessionRole = 'none';
         showAuthStep('login', '請先登入或註冊帳號，經站長審核後輸入通行碼');
         return;
       }
@@ -879,21 +823,28 @@
 
       try {
         const snap = await getDoc(reqRef);
+
+        if (isSuperAdminUser(user)) {
+          currentAccessDoc = snap.exists() ? { id: snap.id, ...snap.data() } : { uid: user.uid, role: 'admin', status: 'approved', name: user.displayName || '最高管理員' };
+          accountRole = 'admin';
+          await loadAuthConfig();
+          const profileLabel = `${currentAccessDoc.rank ? currentAccessDoc.rank + ' ' : ''}${currentAccessDoc.name || user.displayName || '最高管理員'}`;
+          document.getElementById('approvedEmailText').textContent = `${currentAccessDoc.username || user.email || user.uid} (super admin)`;
+          document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
+          document.getElementById('rolePasswordInput').value = '';
+          showAuthStep('role', '最高管理員已通過審核，請輸入通行碼');
+          return;
+        }
+
         const pendingRank = (document.getElementById('authRankInput')?.value || '').trim();
         const pendingName = (document.getElementById('authNameInput')?.value || '').trim();
         const pendingUsername = normalizeUsername(document.getElementById('authUsernameInput')?.value || '') || username;
 
         if (!snap.exists()) {
           const docPayload = {
-            uid: user.uid,
-            email: user.email || '',
-            username: pendingUsername || '',
-            rank: pendingRank || '',
-            name: pendingName || user.displayName || '',
-            providers: prov.providers,
-            status: 'pending',
-            role: 'viewer',
-            createdAt: serverTimestamp()
+            uid: user.uid, email: user.email || '', username: pendingUsername || '',
+            rank: pendingRank || '', name: pendingName || user.displayName || '',
+            providers: prov.providers, status: 'pending', role: 'viewer', createdAt: serverTimestamp()
           };
           await setDoc(reqRef, docPayload);
           currentAccessDoc = docPayload;
@@ -908,9 +859,11 @@
           currentAccessDoc = { ...currentAccessDoc, ...patch };
         }
 
+        const statusClean = cleanEnumValue(currentAccessDoc.status);
+        const roleClean = cleanEnumValue(currentAccessDoc.role);
         const profileLabel = `${currentAccessDoc.rank || '未填級職'} ${currentAccessDoc.name || user.displayName || '未填姓名'}${currentAccessDoc.username ? `（帳號：${currentAccessDoc.username}）` : ''}`;
 
-        if (currentAccessDoc.status !== 'approved') {
+        if (statusClean !== 'approved') {
           document.getElementById('pendingProfileText').textContent = `資料：${profileLabel}`;
           document.getElementById('pendingUidText').textContent = `UID: ${user.uid}`;
           document.getElementById('pendingStatusText').textContent = `目前狀態：${currentAccessDoc.status || 'pending'}`;
@@ -918,7 +871,7 @@
           return;
         }
 
-        accountRole = currentAccessDoc.role === 'admin' ? 'admin' : currentAccessDoc.role === 'duty' ? 'duty' : 'viewer';
+        accountRole = roleClean === 'admin' ? 'admin' : roleClean === 'duty' ? 'duty' : 'viewer';
         await loadAuthConfig();
         document.getElementById('approvedEmailText').textContent = `${currentAccessDoc.username || user.email || user.uid} (${accountRole})`;
         document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
@@ -926,7 +879,11 @@
         showAuthStep('role', '請輸入對應身分通行碼');
       } catch (err) {
         console.error(err);
-        showAuthStep('pending', '審核檢查失敗');
+        const code = err?.code || err?.message || 'unknown';
+        document.getElementById('pendingProfileText').textContent = `UID: ${user.uid}`;
+        document.getElementById('pendingUidText').textContent = `錯誤代碼：${code}`;
+        document.getElementById('pendingStatusText').textContent = '請截圖此錯誤代碼以便排查';
+        showAuthStep('pending', `審核檢查失敗（${code}）`);
       }
     }
 
@@ -939,45 +896,37 @@
         const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
         if (!rows.length) { box.innerHTML = '<div class="text-xs text-gray-500">目前沒有申請紀錄</div>'; return; }
         box.innerHTML = rows.map(r => {
-          const isSelf = currentUser && r.id === currentUser.uid;
+          const isProtected = r.id === SUPER_ADMIN_UID || (currentUser && r.id === currentUser.uid);
           const safeId = escapeHtml(r.id);
           const provs = Array.isArray(r.providers) ? r.providers.map(p => p === 'google.com' ? 'Google' : p === 'password' ? '帳密' : p).join('+') : '';
           const title = `${r.rank ? r.rank + ' ' : ''}${r.name || r.username || r.email || r.id}`;
           const sub = [r.username ? `帳號:${r.username}` : '', r.email || '', provs ? `綁定:${provs}` : ''].filter(Boolean).join(' · ');
-          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(title)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(sub)}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 shrink-0">${escapeHtml(r.status || '')} / ${escapeHtml(r.role || '')}</span></div><div class="flex flex-wrap items-center gap-1.5 justify-end"><button type="button" ${isSelf?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">授權檢視</button><button type="button" ${isSelf?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="duty" class="access-set-btn px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">授權值星</button><button type="button" ${isSelf?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="admin" class="access-set-btn px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">授權管理員</button><button type="button" ${isSelf?'disabled':''} data-access-uid="${safeId}" data-access-status="pending" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-amber-800 text-[11px] font-bold text-amber-100 disabled:opacity-30">停用</button><button type="button" ${isSelf?'disabled':''} data-access-uid="${safeId}" class="access-del-btn px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-[11px] font-bold text-rose-100 disabled:opacity-30">刪除</button></div></div>`;
+          const badge = r.id === SUPER_ADMIN_UID ? '最高管理員（已鎖定）' : `${r.status || ''} / ${r.role || ''}`;
+          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(title)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(sub)}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 shrink-0">${escapeHtml(badge)}</span></div><div class="flex flex-wrap items-center gap-1.5 justify-end"><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">授權檢視</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="duty" class="access-set-btn px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">授權值星</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="admin" class="access-set-btn px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">授權管理員</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="pending" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-amber-800 text-[11px] font-bold text-amber-100 disabled:opacity-30">停用</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" class="access-del-btn px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-[11px] font-bold text-rose-100 disabled:opacity-30">刪除</button></div></div>`;
         }).join('');
-        box.querySelectorAll('.access-set-btn').forEach(btn => {
-          btn.onclick = () => setUserAccess(btn.dataset.accessUid, btn.dataset.accessStatus, btn.dataset.accessRole);
-        });
-        box.querySelectorAll('.access-del-btn').forEach(btn => {
-          btn.onclick = () => deleteAccessRequest(btn.dataset.accessUid);
-        });
+        box.querySelectorAll('.access-set-btn').forEach(btn => { btn.onclick = () => setUserAccess(btn.dataset.accessUid, btn.dataset.accessStatus, btn.dataset.accessRole); });
+        box.querySelectorAll('.access-del-btn').forEach(btn => { btn.onclick = () => deleteAccessRequest(btn.dataset.accessUid); });
       } catch { box.innerHTML = '<div class="text-xs text-rose-400">讀取失敗（請確認 Firestore 規則僅允許管理員讀取）</div>'; }
     }
 
     async function setUserAccess(uid, status, role) {
       if (!adminGuard('僅管理員可調整帳號權限')) return;
-      if (!db || !uid || (currentUser && uid === currentUser.uid)) return;
-      try {
-        await setDoc(doc(db, 'access_requests', uid), { status, role, reviewedBy: currentUser.uid, reviewedAt: serverTimestamp() }, { merge: true });
-        showToast('已更新授權'); loadAccessRequests();
-      } catch { showToast('權限更新失敗，請檢查 Firestore 規則', true); }
+      if (!db || !uid || uid === SUPER_ADMIN_UID || (currentUser && uid === currentUser.uid)) return;
+      try { await setDoc(doc(db, 'access_requests', uid), { status, role, reviewedBy: currentUser.uid, reviewedAt: serverTimestamp() }, { merge: true }); showToast('已更新授權'); loadAccessRequests(); }
+      catch { showToast('權限更新失敗，請檢查 Firestore 規則', true); }
     }
 
     async function deleteAccessRequest(uid) {
       if (!adminGuard('僅管理員可刪除審核紀錄')) return;
-      if (!db || !uid || (currentUser && uid === currentUser.uid)) return;
+      if (!db || !uid || uid === SUPER_ADMIN_UID || (currentUser && uid === currentUser.uid)) return;
       if (!confirm('確定要刪除此筆審核與授權紀錄？對方下次登入需重新申請。')) return;
-      try {
-        await deleteDoc(doc(db, 'access_requests', uid));
-        showToast('已刪除審核紀錄'); loadAccessRequests();
-      } catch { showToast('刪除失敗，請檢查 Firestore 規則', true); }
+      try { await deleteDoc(doc(db, 'access_requests', uid)); showToast('已刪除審核紀錄'); loadAccessRequests(); }
+      catch { showToast('刪除失敗，請檢查 Firestore 規則', true); }
     }
 
     function openAccountLinkModal() {
       if (!currentUser) return;
-      const prov = getProviderSummary(currentUser);
-      const docData = currentAccessDoc || {};
+      const prov = getProviderSummary(currentUser), docData = currentAccessDoc || {};
       document.getElementById('accountProvidersBox').innerHTML = `
         <div><b>級職姓名：</b>${escapeHtml((docData.rank ? docData.rank + ' ' : '') + (docData.name || currentUser.displayName || '未填寫'))}</div>
         <div><b>自訂帳號：</b>${escapeHtml(docData.username || extractUsernameFromEmail(currentUser.email || '') || '尚未設定')}</div>
@@ -993,22 +942,15 @@
     }
 
     document.getElementById('openAccountLinkBtn').onclick = openAccountLinkModal;
-
     document.getElementById('linkGoogleBtn').onclick = async () => {
       if (!currentUser) return;
       try {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        const res = await linkWithPopup(currentUser, provider);
-        currentUser = res.user;
-        await setDoc(doc(db, 'access_requests', currentUser.uid), {
-          email: currentUser.email || '',
-          providers: getProviderSummary(currentUser).providers,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        currentAccessDoc = { ...(currentAccessDoc || {}), email: currentUser.email || '', providers: getProviderSummary(currentUser).providers };
-        showToast('已成功綁定 Google 帳號');
-        openAccountLinkModal();
+        const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
+        const res = await linkWithPopup(currentUser, provider); currentUser = res.user;
+        if (!isSuperAdminUser(currentUser)) {
+          await setDoc(doc(db, 'access_requests', currentUser.uid), { email: currentUser.email || '', providers: getProviderSummary(currentUser).providers, updatedAt: serverTimestamp() }, { merge: true });
+        }
+        showToast('已成功綁定 Google 帳號'); openAccountLinkModal();
       } catch (err) {
         const code = err?.code || '';
         if (code === 'auth/credential-already-in-use') showToast('此 Google 帳號已綁定其他帳號，無法重複合併', true);
@@ -1018,25 +960,17 @@
     };
 
     document.getElementById('linkPasswordForm').onsubmit = async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-      const username = normalizeUsername(document.getElementById('linkUsernameInput').value);
-      const pwd = document.getElementById('linkPasswordInput').value;
+      e.preventDefault(); if (!currentUser) return;
+      const username = normalizeUsername(document.getElementById('linkUsernameInput').value), pwd = document.getElementById('linkPasswordInput').value;
       if (!username || username.length < 3) return showToast('自訂帳號至少 3 個英數字', true);
       if (!pwd || pwd.length < 6) return showToast('密碼至少 6 碼', true);
       try {
-        const virtualEmail = usernameToVirtualEmail(username);
-        const cred = EmailAuthProvider.credential(virtualEmail, pwd);
-        const res = await linkWithCredential(currentUser, cred);
-        currentUser = res.user;
-        await setDoc(doc(db, 'access_requests', currentUser.uid), {
-          username,
-          providers: getProviderSummary(currentUser).providers,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        currentAccessDoc = { ...(currentAccessDoc || {}), username, providers: getProviderSummary(currentUser).providers };
-        showToast('已綁定自訂帳號與密碼');
-        openAccountLinkModal();
+        const cred = EmailAuthProvider.credential(usernameToVirtualEmail(username), pwd);
+        const res = await linkWithCredential(currentUser, cred); currentUser = res.user;
+        if (!isSuperAdminUser(currentUser)) {
+          await setDoc(doc(db, 'access_requests', currentUser.uid), { username, providers: getProviderSummary(currentUser).providers, updatedAt: serverTimestamp() }, { merge: true });
+        }
+        showToast('已綁定自訂帳號與密碼'); openAccountLinkModal();
       } catch (err) {
         const code = err?.code || '';
         if (code === 'auth/email-already-in-use' || code === 'auth/credential-already-in-use') showToast('此自訂帳號已被其他帳號使用', true);
@@ -1046,16 +980,11 @@
     };
 
     document.getElementById('profileUpdateForm').onsubmit = async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-      const rank = document.getElementById('profileRankInput').value.trim();
-      const name = document.getElementById('profileNameInput').value.trim();
-      try {
-        await setDoc(doc(db, 'access_requests', currentUser.uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true });
-        currentAccessDoc = { ...(currentAccessDoc || {}), rank, name };
-        showToast('已更新級職與姓名');
-        openAccountLinkModal();
-      } catch { showToast('更新失敗', true); }
+      e.preventDefault(); if (!currentUser) return;
+      if (isSuperAdminUser(currentUser)) return showToast('最高管理員文件受規則鎖定，無法於前端修改', true);
+      const rank = document.getElementById('profileRankInput').value.trim(), name = document.getElementById('profileNameInput').value.trim();
+      try { await setDoc(doc(db, 'access_requests', currentUser.uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true }); currentAccessDoc = { ...(currentAccessDoc || {}), rank, name }; showToast('已更新級職與姓名'); openAccountLinkModal(); }
+      catch { showToast('更新失敗', true); }
     };
 
     function getMonthMeta(ym) {
@@ -1099,47 +1028,26 @@
       state.dutyRecords[state.currentMonth] = state.dutyRecords[state.currentMonth] || {};
       const r = state.dutyRecords[state.currentMonth][day] || {};
       r.texts = r.texts || {}; r.cars = r.cars || {}; r.shifts = r.shifts || {};
-      r.slots = r.slots || {}; r.standby = r.standby || {}; r.textTables = r.textTables || {};
-      r.selectTables = r.selectTables || {};
+      r.slots = r.slots || {}; r.standby = r.standby || {}; r.textTables = r.textTables || {}; r.selectTables = r.selectTables || {};
       return state.dutyRecords[state.currentMonth][day] = r;
     }
 
     function getBlockColumnDetections(b, dayObj) {
       if (b.type === 'standby') return [];
-      const findByName = (txt) => {
-        if (!txt || typeof txt !== 'string') return [];
-        return state.soldiers.filter(s => s.name && txt.includes(s.name)).map(s => s.id);
-      };
+      const findByName = (txt) => (!txt || typeof txt !== 'string') ? [] : state.soldiers.filter(s => s.name && txt.includes(s.name)).map(s => s.id);
       const uniq = (arr) => [...new Set(arr.filter(Boolean))];
       if (b.type === 'text') return [{ key: 'main', label: b.title, ids: uniq(findByName(dayObj.texts[b.id] || '')) }];
-      if (b.type === 'cars') {
-        const cRec = dayObj.cars[b.id] || {};
-        return (b.periods || []).map((p, idx) => { const r = cRec[p] || {}; return { key: `row_${idx}`, label: p, ids: uniq([r.c, r.d]) }; });
-      }
-      if (b.type === 'shifts') {
-        const shRec = dayObj.shifts[b.id] || {};
-        return SHIFTS.map((s, idx) => { const r = shRec[s] || {}; return { key: `row_${idx}`, label: s, ids: uniq([r.o, r.l]) }; });
-      }
-      if (b.type === 'text_table') {
-        const tRec = dayObj.textTables[b.id] || {}, cols = b.cols || ['欄位1'];
-        return (b.rows || []).map((rk, idx) => { const rObj = tRec[rk] || {}, ids = []; cols.forEach((_, ci) => ids.push(...findByName(rObj['c' + ci] || ''))); return { key: `row_${idx}`, label: rk, ids: uniq(ids) }; });
-      }
-      if (b.type === 'select_table') {
-        const sRec = dayObj.selectTables[b.id] || {}, cols = b.cols || ['欄位1'];
-        return (b.rows || []).map((rk, idx) => { const rObj = sRec[rk] || {}, ids = []; cols.forEach((_, ci) => { if (rObj['c' + ci]) ids.push(rObj['c' + ci]); }); return { key: `row_${idx}`, label: rk, ids: uniq(ids) }; });
-      }
-      if (b.type === 'slots') {
-        const slRec = dayObj.slots[b.id] || {};
-        return (b.periods || ['單日']).map((p, idx) => { const ids = []; for (let k = 0; k < (b.count || 1); k++) { const v = slRec[`${p}__${k}`]; if (v) ids.push(v); } return { key: `row_${idx}`, label: p === '單日' ? b.title : p, ids: uniq(ids) }; });
-      }
+      if (b.type === 'cars') { const cRec = dayObj.cars[b.id] || {}; return (b.periods || []).map((p, idx) => { const r = cRec[p] || {}; return { key: `row_${idx}`, label: p, ids: uniq([r.c, r.d]) }; }); }
+      if (b.type === 'shifts') { const shRec = dayObj.shifts[b.id] || {}; return SHIFTS.map((s, idx) => { const r = shRec[s] || {}; return { key: `row_${idx}`, label: s, ids: uniq([r.o, r.l]) }; }); }
+      if (b.type === 'text_table') { const tRec = dayObj.textTables[b.id] || {}, cols = b.cols || ['欄位1']; return (b.rows || []).map((rk, idx) => { const rObj = tRec[rk] || {}, ids = []; cols.forEach((_, ci) => ids.push(...findByName(rObj['c' + ci] || ''))); return { key: `row_${idx}`, label: rk, ids: uniq(ids) }; }); }
+      if (b.type === 'select_table') { const sRec = dayObj.selectTables[b.id] || {}, cols = b.cols || ['欄位1']; return (b.rows || []).map((rk, idx) => { const rObj = sRec[rk] || {}, ids = []; cols.forEach((_, ci) => { if (rObj['c' + ci]) ids.push(rObj['c' + ci]); }); return { key: `row_${idx}`, label: rk, ids: uniq(ids) }; }); }
+      if (b.type === 'slots') { const slRec = dayObj.slots[b.id] || {}; return (b.periods || ['單日']).map((p, idx) => { const ids = []; for (let k = 0; k < (b.count || 1); k++) { const v = slRec[`${p}__${k}`]; if (v) ids.push(v); } return { key: `row_${idx}`, label: p === '單日' ? b.title : p, ids: uniq(ids) }; }); }
       return [];
     }
 
     function getShiftIndexByHour(hour) { return Math.floor(((hour % 24) + 24) % 24 / 2); }
-
     function getLocalHandoverState(now = new Date()) {
-      const hour = now.getHours(), minute = now.getMinutes();
-      const curIdx = getShiftIndexByHour(hour), nextIdx = (curIdx + 1) % SHIFTS.length;
+      const hour = now.getHours(), minute = now.getMinutes(), curIdx = getShiftIndexByHour(hour), nextIdx = (curIdx + 1) % SHIFTS.length;
       const curShift = SHIFTS[curIdx], nextShift = SHIFTS[nextIdx];
       if (minute >= 40 && minute < 50) return { phase: 'handovering', phaseLabel: `交接中（${curShift} → ${nextShift}）`, primaryShift: curShift, secondaryShift: nextShift, minute };
       if (minute >= 50) return { phase: 'completed', phaseLabel: `交接完畢（現為 ${nextShift}）`, primaryShift: nextShift, secondaryShift: null, minute };
@@ -1149,54 +1057,34 @@
     function computeDutyAndIdlePool(dayObj, inCampPpl) {
       const activeMap = new Map(), handoverSet = new Set();
       const addActive = (sid, tag) => { if (!sid) return; if (!activeMap.has(sid)) activeMap.set(sid, new Set()); activeMap.get(sid).add(tag); };
-      state.dutyBlocks.forEach(b => {
-        if (b.type === 'shifts' || b.id === 'shifts') return;
-        getBlockColumnDetections(b, dayObj).forEach(row => row.ids.forEach(sid => addActive(sid, `${b.title}·${row.label}`)));
-      });
-      const shiftBlock = state.dutyBlocks.find(b => b.type === 'shifts' || b.id === 'shifts');
-      const shRec = shiftBlock ? (dayObj.shifts[shiftBlock.id] || {}) : {};
+      state.dutyBlocks.forEach(b => { if (b.type === 'shifts' || b.id === 'shifts') return; getBlockColumnDetections(b, dayObj).forEach(row => row.ids.forEach(sid => addActive(sid, `${b.title}·${row.label}`))); });
+      const shiftBlock = state.dutyBlocks.find(b => b.type === 'shifts' || b.id === 'shifts'), shRec = shiftBlock ? (dayObj.shifts[shiftBlock.id] || {}) : {};
       const clockState = getLocalHandoverState(new Date());
       let targetShifts = [];
-      if (dutyShiftMode === 'manual') {
-        targetShifts = [{ shift: dutyManualShift, roleTag: '手動哨段' }];
-      } else if (clockState.phase === 'handovering') {
+      if (dutyShiftMode === 'manual') targetShifts = [{ shift: dutyManualShift, roleTag: '手動哨段' }];
+      else if (clockState.phase === 'handovering') {
         targetShifts = [{ shift: clockState.primaryShift, roleTag: '交接中·原哨' }, { shift: clockState.secondaryShift, roleTag: '交接中·接哨' }];
-        const nextRec = shRec[clockState.secondaryShift] || {};
-        [nextRec.o, nextRec.l].filter(Boolean).forEach(id => handoverSet.add(id));
-      } else {
-        targetShifts = [{ shift: clockState.primaryShift, roleTag: '哨表執勤' }];
-      }
-      targetShifts.forEach(({ shift, roleTag }) => {
-        const r = shRec[shift] || {};
-        [r.o, r.l].filter(Boolean).forEach(sid => addActive(sid, `哨表 ${shift}（${roleTag}）`));
-      });
-      const activeList = state.soldiers.filter(s => activeMap.has(s.id)).map(s => ({ soldier: s, tags: Array.from(activeMap.get(s.id)), isHandover: handoverSet.has(s.id) }));
-      const idleList = inCampPpl.filter(s => !activeMap.has(s.id));
-      return { activeList, idleList, clockState };
+        const nextRec = shRec[clockState.secondaryShift] || {}; [nextRec.o, nextRec.l].filter(Boolean).forEach(id => handoverSet.add(id));
+      } else targetShifts = [{ shift: clockState.primaryShift, roleTag: '哨表執勤' }];
+      targetShifts.forEach(({ shift, roleTag }) => { const r = shRec[shift] || {}; [r.o, r.l].filter(Boolean).forEach(sid => addActive(sid, `哨表 ${shift}（${roleTag}）`)); });
+      return { activeList: state.soldiers.filter(s => activeMap.has(s.id)).map(s => ({ soldier: s, tags: Array.from(activeMap.get(s.id)), isHandover: handoverSet.has(s.id) })), idleList: inCampPpl.filter(s => !activeMap.has(s.id)), clockState };
     }
 
     function startDutyShiftClock() {
       if (dutyClockTimer) clearInterval(dutyClockTimer);
       const tick = () => {
         if (dutyShiftMode !== 'auto') return;
-        const now = new Date(), st = getLocalHandoverState(now);
-        const stamp = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}_${st.primaryShift}_${st.phase}`;
-        if (stamp !== lastAutoShiftStamp) {
-          lastAutoShiftStamp = stamp;
-          if (state.activeTab === 'duty' && currentUser && sessionRole !== 'none') renderDutyTab(getMonthMeta(state.currentMonth));
-        }
+        const now = new Date(), st = getLocalHandoverState(now), stamp = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}_${st.primaryShift}_${st.phase}`;
+        if (stamp !== lastAutoShiftStamp) { lastAutoShiftStamp = stamp; if (state.activeTab === 'duty' && currentUser && sessionRole !== 'none') renderDutyTab(getMonthMeta(state.currentMonth)); }
       };
-      tick();
-      dutyClockTimer = setInterval(tick, 15000);
+      tick(); dutyClockTimer = setInterval(tick, 15000);
     }
 
     window.setDutyShiftMode = (mode) => { dutyShiftMode = mode === 'manual' ? 'manual' : 'auto'; if (dutyShiftMode === 'auto') lastAutoShiftStamp = ''; renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.setDutyManualShift = (shift) => { dutyShiftMode = 'manual'; dutyManualShift = shift; renderDutyTab(getMonthMeta(state.currentMonth)); };
-
     function isInCampOnDay(sid, day) { const c = getCodeObj(getCell(sid, day)); return !c || ['incamp','duty_stay','duty_guard'].includes(c.category); }
     function dutyPersonLabel(sid, day) { const s = state.soldiers.find(x => x.id === sid); if (!s) return ''; const c = getCodeObj(getCell(sid, day)); return `${s.rank} ${s.name}${c && !['incamp','duty_stay','duty_guard'].includes(c.category) ? `(${c.label})` : ''}`; }
     function dutyOpts(day, ppl, sel) { return `<option value="">-- 未排 --</option>` + ppl.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === sel ? 'selected' : ''}>${escapeHtml(dutyPersonLabel(p.id, day))}</option>`).join(''); }
-
     function showToast(msg, isError = false) { const c = document.getElementById('toastContainer'), el = document.createElement('div'); el.className = `toast-item px-3.5 py-2 rounded-xl text-xs font-bold shadow-lg border ${isError ? 'bg-red-900 border-red-600 text-red-100' : 'bg-[#262626] border-emerald-600/70 text-emerald-200'}`; el.textContent = msg; c.appendChild(el); setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2200); }
     const escapeHtml = (str) => String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
     window.openModal = (id) => document.getElementById(id).classList.remove('hidden');
@@ -1216,8 +1104,7 @@
       const bV = document.getElementById('btnViewMode'), bD = document.getElementById('btnDutyMode'), bA = document.getElementById('btnAdminMode');
       const off = 'px-2 py-0.5 rounded-md text-[11px] font-bold transition text-gray-400 hover:text-white';
       bV.className = off; bD.className = off; bA.className = off;
-      bD.classList.toggle('hidden', !(admin || dutyOnly));
-      bA.classList.toggle('hidden', !admin);
+      bD.classList.toggle('hidden', !(admin || dutyOnly)); bA.classList.toggle('hidden', !admin);
       const container = document.getElementById('gridScrollContainer');
       if (admin && state.mode === 'admin') { bA.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold transition bg-emerald-600 text-white shadow'; container.classList.remove('view-mode'); container.classList.add('brush-mode'); }
       else if ((admin || dutyOnly) && state.mode === 'duty') { bD.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold transition bg-sky-600 text-white shadow'; container.classList.add('view-mode'); container.classList.remove('brush-mode'); }
@@ -1291,52 +1178,24 @@
       daySel.innerHTML = meta.days.map(d => `<option value="${d.day}" ${d.day === day ? 'selected' : ''}>${meta.month}/${d.day} (${d.weekday})</option>`).join('');
       const q = (document.getElementById('dutySearchInput').value || '').trim(), showAll = document.getElementById('dutyShowAllCb').checked;
       const ppl = showAll ? state.soldiers : inCampPpl, dayObj = getDutyDayObj(day), hits = [], editable = canEditDuty();
-      const prevBlocksJson = JSON.stringify(state.dutyBlocks);
       state.dutyBlocks = normalizeDutyBlocks(state.dutyBlocks);
-      if (JSON.stringify(state.dutyBlocks) !== prevBlocksJson) saveLocalState();
 
-      const poolEl = document.getElementById('dutyPoolPanel');
-      const poolBtn = document.getElementById('dutyTogglePoolBtn');
+      const poolEl = document.getElementById('dutyPoolPanel'), poolBtn = document.getElementById('dutyTogglePoolBtn');
       if (poolBtn) poolBtn.className = `px-2 py-1 rounded-lg text-xs font-bold transition ${showDutyPoolPanel ? 'bg-emerald-600 text-white' : 'bg-[#2a2a2a] text-emerald-300'}`;
       if (poolEl) {
         poolEl.classList.toggle('hidden', !showDutyPoolPanel);
         if (showDutyPoolPanel) {
           const { activeList, idleList, clockState } = computeDutyAndIdlePool(dayObj, inCampPpl);
           const handoverCount = activeList.filter(x => x.isHandover).length;
-          const modeBarHtml = `
-            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold ${clockState.phase === 'handovering' ? 'text-amber-300' : 'text-emerald-300'}">
-                  ${dutyShiftMode === 'auto' ? `自動：${escapeHtml(clockState.phaseLabel)}` : `手動鎖定：${escapeHtml(dutyManualShift)}`}
-                </span>
-                <span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button>
-                <select onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white">
-                  ${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}
-                </select>
-              </div>
-            </div>`;
           poolEl.innerHTML = `
-            ${modeBarHtml}
-            <div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5">
-              <div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div>
-              <div class="text-[11px] text-gray-300">
-                執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人
-                ${handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜
-                閒置（在營未排） <span class="font-bold text-emerald-300">${idleList.length}</span> 人
-              </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]">
+              <div class="flex items-center gap-2 flex-wrap"><span class="font-bold ${clockState.phase === 'handovering' ? 'text-amber-300' : 'text-emerald-300'}">${dutyShiftMode === 'auto' ? `自動：${escapeHtml(clockState.phaseLabel)}` : `手動鎖定：${escapeHtml(dutyManualShift)}`}</span><span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span></div>
+              <div class="flex items-center gap-1.5"><button type="button" onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button><select onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white">${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}</select></div>
             </div>
+            <div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5"><div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div><div class="text-[11px] text-gray-300">執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人${handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜ 閒置 <span class="font-bold text-emerald-300">${idleList.length}</span> 人</div></div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-              <div class="bg-[#121212] border border-sky-900/60 rounded-lg p-2">
-                <div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 / 交接中 (${activeList.length})</div>
-                ${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags, isHandover }) => `<span class="px-2 py-0.5 rounded border text-[11px] ${isHandover ? 'bg-amber-950/80 border-amber-500/70 text-amber-100' : 'bg-sky-950/90 border-sky-700/60 text-sky-100'}" title="${escapeHtml(tags.join('、'))}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="opacity-80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}
-              </div>
-              <div class="bg-[#121212] border border-emerald-900/60 rounded-lg p-2">
-                <div class="text-[11px] font-bold text-emerald-300 mb-1.5">閒置人員 (${idleList.length})</div>
-                ${idleList.length ? `<div class="flex flex-wrap gap-1.5">${idleList.map(s => `<span class="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-200 text-[11px]">${escapeHtml(s.rank)} ${escapeHtml(s.name)}</span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">在營人員皆已排定勤務</div>`}
-              </div>
+              <div class="bg-[#121212] border border-sky-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 / 交接中 (${activeList.length})</div>${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags, isHandover }) => `<span class="px-2 py-0.5 rounded border text-[11px] ${isHandover ? 'bg-amber-950/80 border-amber-500/70 text-amber-100' : 'bg-sky-950/90 border-sky-700/60 text-sky-100'}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="opacity-80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}</div>
+              <div class="bg-[#121212] border border-emerald-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-emerald-300 mb-1.5">閒置人員 (${idleList.length})</div>${idleList.length ? `<div class="flex flex-wrap gap-1.5">${idleList.map(s => `<span class="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-200 text-[11px]">${escapeHtml(s.rank)} ${escapeHtml(s.name)}</span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">在營人員皆已排定勤務</div>`}</div>
             </div>`;
         }
       }
@@ -1350,131 +1209,43 @@
           body = `<div class="flex flex-wrap gap-1 mb-1.5">` + ppl.map(p => `<button type="button" ${editable?'':'disabled'} data-ins-block="${escapeHtml(b.id)}" data-ins-name="${escapeHtml(p.name)}" class="duty-ins-btn px-1.5 py-0.5 rounded bg-[#2a2a2a] text-[11px] disabled:opacity-30">${escapeHtml(p.name)}</button>`).join('') + `</div><textarea id="duty_ta_${escapeHtml(b.id)}" ${editable?'':'disabled'} rows="2" data-block-id="${escapeHtml(b.id)}" class="duty-text-area w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded-lg p-2 text-xs text-white">${escapeHtml(v)}</textarea>`;
         } else if (b.type === 'text_table') {
           const rows = b.rows || SHIFTS.slice(), cols = b.cols || ['欄位1', '欄位2'], tRec = dayObj.textTables[b.id] || {};
-          body = `<div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] text-gray-400">列標籤、欄位標題與內容皆可自由修改</span><div class="flex gap-1.5"><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddTextCol('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-cyan-300 text-[11px] font-bold disabled:opacity-30">+ 欄</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddTextRow('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-cyan-300 text-[11px] font-bold disabled:opacity-30">+ 列</button></div></div>`
-            + `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 pr-1 text-left w-28">列標籤</th>`
-            + cols.map((col, ci) => `<th class="py-1 pr-1 text-left"><div class="flex items-center gap-1"><input ${editable?'':'disabled'} value="${escapeHtml(col)}" onchange="window.dutyRenameTextCol('${escapeHtml(b.id)}',${ci},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-0.5 text-xs font-bold text-cyan-300"/><button type="button" ${editable&&cols.length>1?'':'disabled'} onclick="window.dutyDelTextCol('${escapeHtml(b.id)}',${ci})" class="px-1 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[10px]">×</button></div></th>`).join('')
-            + `<th class="w-10 text-center">刪</th></tr></thead><tbody>`
-            + rows.map((rk, ri) => {
-              const rObj = tRec[rk] || {};
-              return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(rk)}" onchange="window.dutyRenameTextRow('${escapeHtml(b.id)}',${ri},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-xs font-mono text-emerald-300"/></td>`
-                + cols.map((col, ci) => {
-                  const val = rObj[`c${ci}`] || '', m = q && val.includes(q);
-                  if (m) hits.push(`${b.title} ${rk} ${col}`);
-                  return `<td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(val)}" placeholder="輸入文字..." data-block-id="${escapeHtml(b.id)}" data-row-key="${escapeHtml(rk)}" data-col-idx="${ci}" class="duty-text-cell w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-xs text-white"/></td>`;
-                }).join('')
-                + `<td class="text-center"><button type="button" ${editable&&rows.length>1?'':'disabled'} onclick="window.dutyDelTextRow('${escapeHtml(b.id)}',${ri})" class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[11px]">×</button></td></tr>`;
-            }).join('') + `</tbody></table>`;
+          body = `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 pr-1 text-left w-28">列標籤</th>` + cols.map(col => `<th class="py-1 pr-1 text-left text-cyan-300">${escapeHtml(col)}</th>`).join('') + `</tr></thead><tbody>` + rows.map(rk => { const rObj = tRec[rk] || {}; return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1 font-mono text-emerald-300">${escapeHtml(rk)}</td>` + cols.map((col, ci) => { const val = rObj[`c${ci}`] || '', m = q && val.includes(q); if (m) hits.push(`${b.title} ${rk} ${col}`); return `<td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(val)}" data-block-id="${escapeHtml(b.id)}" data-row-key="${escapeHtml(rk)}" data-col-idx="${ci}" class="duty-text-cell w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-xs text-white"/></td>`; }).join('') + `</tr>`; }).join('') + `</tbody></table>`;
         } else if (b.type === 'select_table') {
           const rows = b.rows || SHIFTS.slice(), cols = b.cols || ['欄位1', '欄位2'], sRec = dayObj.selectTables[b.id] || {};
-          body = `<div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] text-gray-400">列標籤與欄位標題可修改，內容為人員下拉選單</span><div class="flex gap-1.5"><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddSelectCol('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-indigo-300 text-[11px] font-bold disabled:opacity-30">+ 欄</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddSelectRow('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-indigo-300 text-[11px] font-bold disabled:opacity-30">+ 列</button></div></div>`
-            + `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 pr-1 text-left w-28">列標籤</th>`
-            + cols.map((col, ci) => `<th class="py-1 pr-1 text-left"><div class="flex items-center gap-1"><input ${editable?'':'disabled'} value="${escapeHtml(col)}" onchange="window.dutyRenameSelectCol('${escapeHtml(b.id)}',${ci},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-0.5 text-xs font-bold text-indigo-300"/><button type="button" ${editable&&cols.length>1?'':'disabled'} onclick="window.dutyDelSelectCol('${escapeHtml(b.id)}',${ci})" class="px-1 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[10px]">×</button></div></th>`).join('')
-            + `<th class="w-10 text-center">刪</th></tr></thead><tbody>`
-            + rows.map((rk, ri) => {
-              const rObj = sRec[rk] || {};
-              return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(rk)}" onchange="window.dutyRenameSelectRow('${escapeHtml(b.id)}',${ri},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-xs font-mono text-emerald-300"/></td>`
-                + cols.map((col, ci) => {
-                  const val = rObj[`c${ci}`] || '', m = q && dutyPersonLabel(val, day).includes(q);
-                  if (m) hits.push(`${b.title} ${rk} ${col}`);
-                  return `<td class="py-1 pr-1"><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-row-key="${escapeHtml(rk)}" data-col-idx="${ci}" class="duty-select-cell w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-xs text-white">${dutyOpts(day, ppl, val)}</select></td>`;
-                }).join('')
-                + `<td class="text-center"><button type="button" ${editable&&rows.length>1?'':'disabled'} onclick="window.dutyDelSelectRow('${escapeHtml(b.id)}',${ri})" class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[11px]">×</button></td></tr>`;
-            }).join('') + `</tbody></table>`;
+          body = `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 pr-1 text-left w-28">列標籤</th>` + cols.map(col => `<th class="py-1 pr-1 text-left text-indigo-300">${escapeHtml(col)}</th>`).join('') + `</tr></thead><tbody>` + rows.map(rk => { const rObj = sRec[rk] || {}; return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1 font-mono text-emerald-300">${escapeHtml(rk)}</td>` + cols.map((col, ci) => { const val = rObj[`c${ci}`] || '', m = q && dutyPersonLabel(val, day).includes(q); if (m) hits.push(`${b.title} ${rk} ${col}`); return `<td class="py-1 pr-1"><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-row-key="${escapeHtml(rk)}" data-col-idx="${ci}" class="duty-select-cell w-full bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-xs text-white">${dutyOpts(day, ppl, val)}</select></td>`; }).join('') + `</tr>`; }).join('') + `</tbody></table>`;
         } else if (b.type === 'cars') {
           const periods = b.periods || ['車號 301','車號 302','車號 305'];
-          body = `<div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] text-gray-400">可依車號或時段區分；可新增車號列</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyAddCarRow('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-[#2a2a2a] hover:bg-[#3a3a3a] text-amber-300 text-[11px] font-bold disabled:opacity-30">+ 車號列</button></div>`
-            + `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 text-left w-36">車號 / 時段</th><th class="text-left">車長</th><th class="text-left">駕駛</th><th class="w-10 text-center">刪</th></tr></thead><tbody>`
-            + periods.map((p, pi) => {
-              const r = (dayObj.cars[b.id]||{})[p] || {};
-              const cM = q && dutyPersonLabel(r.c,day).includes(q), dM = q && dutyPersonLabel(r.d,day).includes(q);
-              if (cM) hits.push(`${b.title} ${p} 車長`); if (dM) hits.push(`${b.title} ${p} 駕駛`);
-              return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1"><input ${editable?'':'disabled'} value="${escapeHtml(p)}" onchange="window.dutyRenameCarRow('${escapeHtml(b.id)}',${pi},this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-xs font-bold text-amber-300"/></td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-period="${escapeHtml(p)}" data-field="c" class="duty-car-sel w-full bg-[#121212] border ${cM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.c)}</select></td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-period="${escapeHtml(p)}" data-field="d" class="duty-car-sel w-full bg-[#121212] border ${dM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.d)}</select></td><td class="text-center"><button type="button" ${editable&&periods.length>1?'':'disabled'} onclick="window.dutyDelCarRow('${escapeHtml(b.id)}',${pi})" class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-[11px]">×</button></td></tr>`;
-            }).join('') + `</tbody></table>`;
+          body = `<table class="w-full text-xs min-w-[460px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 text-left w-36">車號 / 時段</th><th class="text-left">車長</th><th class="text-left">駕駛</th></tr></thead><tbody>` + periods.map(p => { const r = (dayObj.cars[b.id]||{})[p] || {}; return `<tr class="border-b border-[#242424]"><td class="py-1 pr-1 font-bold text-amber-300">${escapeHtml(p)}</td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-period="${escapeHtml(p)}" data-field="c" class="duty-car-sel w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.c)}</select></td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-period="${escapeHtml(p)}" data-field="d" class="duty-car-sel w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.d)}</select></td></tr>`; }).join('') + `</tbody></table>`;
         } else if (b.type === 'standby') {
           const stRec = dayObj.standby[b.id] || {};
-          body = `<div class="overflow-x-auto"><table class="w-full text-xs min-w-[540px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1.5 text-left w-24">班別</th><th class="py-1.5 text-left text-teal-300">上午</th><th class="py-1.5 text-left text-sky-300">下午</th></tr></thead><tbody>`
-            + STANDBY_RANKS.map(rk => {
-              const amVal = (stRec.am || {})[rk] || '', pmVal = (stRec.pm || {})[rk] || '';
-              const amM = q && dutyPersonLabel(amVal,day).includes(q), pmM = q && dutyPersonLabel(pmVal,day).includes(q);
-              if (amM) hits.push(`${b.title} 上午 ${rk}`); if (pmM) hits.push(`${b.title} 下午 ${rk}`);
-              return `<tr class="border-b border-[#242424]"><td class="py-1 font-bold text-gray-200">${rk}</td><td class="pr-2"><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','am','${rk}',this.value)" class="w-full bg-[#121212] border ${amM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,amVal)}</select></td><td><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','pm','${rk}',this.value)" class="w-full bg-[#121212] border ${pmM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,pmVal)}</select></td></tr>`;
-            }).join('') + `</tbody></table></div>`;
+          body = `<div class="overflow-x-auto"><table class="w-full text-xs min-w-[540px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1.5 text-left w-24">班別</th><th class="py-1.5 text-left text-teal-300">上午</th><th class="py-1.5 text-left text-sky-300">下午</th></tr></thead><tbody>` + STANDBY_RANKS.map(rk => `<tr class="border-b border-[#242424]"><td class="py-1 font-bold text-gray-200">${rk}</td><td class="pr-2"><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','am','${rk}',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,(stRec.am||{})[rk]||'')}</select></td><td><select ${editable?'':'disabled'} onchange="window.dutySetStandby('${escapeHtml(b.id)}','pm','${rk}',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,(stRec.pm||{})[rk]||'')}</select></td></tr>`).join('') + `</tbody></table></div>`;
         } else if (b.type === 'shifts') {
           const clockState = getLocalHandoverState(new Date());
           body = `<table class="w-full text-xs min-w-[420px]"><thead><tr class="text-gray-400 border-b border-[#2d2d2d]"><th class="py-1 text-left">時段</th><th class="text-left">安官</th><th class="text-left">哨長</th></tr></thead><tbody>` + SHIFTS.map(s => {
             const r = (dayObj.shifts[b.id]||{})[s]||{};
-            const oM = q && dutyPersonLabel(r.o,day).includes(q), lM = q && dutyPersonLabel(r.l,day).includes(q);
-            if (oM) hits.push(`${s} 安官`); if (lM) hits.push(`${s} 哨長`);
-            const isPrimary = dutyShiftMode === 'auto' && s === clockState.primaryShift;
-            const isSecondary = dutyShiftMode === 'auto' && clockState.secondaryShift && s === clockState.secondaryShift;
-            const isManual = dutyShiftMode === 'manual' && s === dutyManualShift;
-            const rowCls = isPrimary ? 'bg-emerald-950/40' : isSecondary ? 'bg-amber-950/40' : isManual ? 'bg-sky-950/40' : '';
-            const badge = isPrimary ? '<span class="ml-1 px-1 py-0.5 rounded bg-emerald-700 text-white text-[10px]">執勤</span>' : isSecondary ? '<span class="ml-1 px-1 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">交接</span>' : isManual ? '<span class="ml-1 px-1 py-0.5 rounded bg-sky-700 text-white text-[10px]">手動</span>' : '';
-            return `<tr class="border-b border-[#242424] ${rowCls}"><td class="py-1 font-mono text-emerald-300">${s}${badge}</td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-shift="${escapeHtml(s)}" data-field="o" class="duty-shift-sel bg-[#121212] border ${oM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.o)}</select></td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-shift="${escapeHtml(s)}" data-field="l" class="duty-shift-sel bg-[#121212] border ${lM?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.l)}</select></td></tr>`;
+            const isPrimary = dutyShiftMode === 'auto' && s === clockState.primaryShift, isSecondary = dutyShiftMode === 'auto' && clockState.secondaryShift && s === clockState.secondaryShift, isManual = dutyShiftMode === 'manual' && s === dutyManualShift;
+            return `<tr class="border-b border-[#242424] ${isPrimary?'bg-emerald-950/40':isSecondary?'bg-amber-950/40':isManual?'bg-sky-950/40':''}"><td class="py-1 font-mono text-emerald-300">${s}</td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-shift="${escapeHtml(s)}" data-field="o" class="duty-shift-sel bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.o)}</select></td><td><select ${editable?'':'disabled'} data-block-id="${escapeHtml(b.id)}" data-shift="${escapeHtml(s)}" data-field="l" class="duty-shift-sel bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,r.l)}</select></td></tr>`;
           }).join('') + `</tbody></table>`;
         } else {
           const sr = dayObj.slots[b.id]||{}, cnt = b.count||1;
-          body = `<div class="flex justify-end gap-1 mb-1"><button type="button" ${editable&&cnt>1?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',-1)" class="px-2 rounded bg-[#2a2a2a]">-</button><span class="text-[11px] text-gray-400">${cnt}格</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',1)" class="px-2 rounded bg-[#2a2a2a]">+</button></div>` + (b.periods||['單日']).map(p => `<div class="mb-1">${p!=='單日'?`<div class="text-[11px] text-gray-400">${escapeHtml(p)}</div>`:''}<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">` + Array.from({length:cnt},(_,k)=>{ const key=`${p}__${k}`, val=sr[key]||'', m=q&&dutyPersonLabel(val,day).includes(q); if(m) hits.push(p==='單日'?b.title:`${b.title}(${p})`); return `<select ${editable?'':'disabled'} onchange="window.dutySetSlot('${escapeHtml(b.id)}','${escapeHtml(key)}',this.value)" class="bg-[#121212] border ${m?'duty-hit':''} border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,val)}</select>`; }).join('') + `</div></div>`).join('');
+          body = `<div class="flex justify-end gap-1 mb-1"><button type="button" ${editable&&cnt>1?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',-1)" class="px-2 rounded bg-[#2a2a2a]">-</button><span class="text-[11px] text-gray-400">${cnt}格</span><button type="button" ${editable?'':'disabled'} onclick="window.dutyChgCnt('${escapeHtml(b.id)}',1)" class="px-2 rounded bg-[#2a2a2a]">+</button></div>` + (b.periods||['單日']).map(p => `<div class="mb-1">${p!=='單日'?`<div class="text-[11px] text-gray-400">${escapeHtml(p)}</div>`:''}<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">` + Array.from({length:cnt},(_,k)=>{ const key=`${p}__${k}`, val=sr[key]||''; return `<select ${editable?'':'disabled'} onchange="window.dutySetSlot('${escapeHtml(b.id)}','${escapeHtml(key)}',this.value)" class="bg-[#121212] border border-[#3a3a3a] rounded px-2 py-1 text-white">${dutyOpts(day,ppl,val)}</select>`; }).join('') + `</div></div>`).join('');
         }
-
-        const rowDefs = isShiftBlock ? [] : getBlockColumnDetections(b, dayObj);
-        const rowTogglesHtml = rowDefs.map(row => {
-          const panelKey = `${b.id}::${row.key}`, isOpen = openBlockColPanels.has(panelKey);
-          return `<button type="button" onclick="window.dutyToggleColDetect('${escapeHtml(b.id)}','${escapeHtml(row.key)}')" class="px-2 py-0.5 rounded text-[10px] font-bold border transition ${isOpen ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-[#252525] text-emerald-300 border-[#3d3d3d] hover:bg-[#333]'}">${isOpen ? '●' : '○'} ${escapeHtml(row.label)} (${row.ids.length})</button>`;
-        }).join('');
-
-        const openDetails = rowDefs.filter(row => openBlockColPanels.has(`${b.id}::${row.key}`));
-        const rowDetectPanelHtml = openDetails.length ? `<div class="mt-2 p-2 rounded-lg bg-[#141414] border border-emerald-800/60 space-y-1.5">` + openDetails.map(row => {
-          const names = row.ids.map(sid => { const s = state.soldiers.find(x => x.id === sid); return s ? `${s.rank}${s.name}` : ''; }).filter(Boolean);
-          return `<div class="flex items-start gap-2 text-[11px]"><span class="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold shrink-0">${escapeHtml(row.label)} (${names.length})</span><span class="text-gray-200">${names.length ? escapeHtml(names.join('、')) : '<span class="text-gray-500">無偵測人員</span>'}</span></div>`;
-        }).join('') + `</div>` : '';
-
-        const actionsHtml = isShiftBlock
-          ? ''
-          : `<button type="button" ${editable&&i>0?'':'disabled'} onclick="window.dutyMoveB(${i},-1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↑</button><button type="button" ${editable&&i<state.dutyBlocks.length-1?'':'disabled'} onclick="window.dutyMoveB(${i},1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↓</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyDelB('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-xs">刪</button>`;
-        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1.5 flex-wrap"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${escapeHtml(b.id)}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-[120px] text-white"/><div class="flex items-center gap-1 flex-wrap">${rowTogglesHtml}</div>${actionsHtml}</div>${body}${rowDetectPanelHtml}</div>`;
+        const actionsHtml = isShiftBlock ? '' : `<button type="button" ${editable&&i>0?'':'disabled'} onclick="window.dutyMoveB(${i},-1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↑</button><button type="button" ${editable&&i<state.dutyBlocks.length-1?'':'disabled'} onclick="window.dutyMoveB(${i},1)" class="px-2 py-0.5 rounded bg-[#2a2a2a] disabled:opacity-30 text-xs">↓</button><button type="button" ${editable?'':'disabled'} onclick="window.dutyDelB('${escapeHtml(b.id)}')" class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 disabled:opacity-30 text-xs">刪</button>`;
+        return `<div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-2.5 space-y-2 overflow-x-auto"><div class="flex items-center gap-2 border-b border-[#2d2d2d] pb-1.5 flex-wrap"><input ${editable?'':'disabled'} value="${escapeHtml(b.title)}" onchange="window.dutyRenameB('${escapeHtml(b.id)}',this.value)" class="bg-transparent font-bold text-xs flex-1 min-w-[120px] text-white"/>${actionsHtml}</div>${body}</div>`;
       }).join('');
 
-      drawerBody.querySelectorAll('.duty-ins-btn').forEach(btn => {
-        btn.onclick = () => window.dutyInsName(btn.dataset.insBlock, btn.dataset.insName);
-      });
-      drawerBody.querySelectorAll('.duty-text-area').forEach(ta => {
-        ta.oninput = () => { if (!canEditDuty()) return; getDutyDayObj(state.dutyDay).texts[ta.dataset.blockId] = ta.value; scheduleCloudPush('duty'); };
-      });
-      drawerBody.querySelectorAll('.duty-text-cell').forEach(inp => {
-        inp.oninput = () => { if (!canEditDuty()) return; const t = getDutyDayObj(state.dutyDay).textTables; const id = inp.dataset.blockId, rk = inp.dataset.rowKey, ci = inp.dataset.colIdx; t[id] = t[id] || {}; t[id][rk] = t[id][rk] || {}; t[id][rk]['c' + ci] = inp.value; scheduleCloudPush('duty'); };
-      });
-      drawerBody.querySelectorAll('.duty-select-cell').forEach(sel => {
-        sel.onchange = () => { if (!canEditDuty()) return; const t = getDutyDayObj(state.dutyDay).selectTables; const id = sel.dataset.blockId, rk = sel.dataset.rowKey, ci = sel.dataset.colIdx; t[id] = t[id] || {}; t[id][rk] = t[id][rk] || {}; if (!sel.value) delete t[id][rk]['c' + ci]; else t[id][rk]['c' + ci] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-      });
-      drawerBody.querySelectorAll('.duty-car-sel').forEach(sel => {
-        sel.onchange = () => { if (!canEditDuty()) return; const c = getDutyDayObj(state.dutyDay).cars; const id = sel.dataset.blockId, p = sel.dataset.period, f = sel.dataset.field; c[id] = c[id] || {}; c[id][p] = c[id][p] || {}; c[id][p][f] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-      });
-      drawerBody.querySelectorAll('.duty-shift-sel').forEach(sel => {
-        sel.onchange = () => { if (!canEditDuty()) return; const x = getDutyDayObj(state.dutyDay).shifts; const id = sel.dataset.blockId, s = sel.dataset.shift, f = sel.dataset.field; x[id] = x[id] || {}; x[id][s] = x[id][s] || {}; x[id][s][f] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-      });
+      drawerBody.querySelectorAll('.duty-ins-btn').forEach(btn => { btn.onclick = () => window.dutyInsName(btn.dataset.insBlock, btn.dataset.insName); });
+      drawerBody.querySelectorAll('.duty-text-area').forEach(ta => { ta.oninput = () => { if (!canEditDuty()) return; getDutyDayObj(state.dutyDay).texts[ta.dataset.blockId] = ta.value; scheduleCloudPush('duty'); }; });
+      drawerBody.querySelectorAll('.duty-text-cell').forEach(inp => { inp.oninput = () => { if (!canEditDuty()) return; const t = getDutyDayObj(state.dutyDay).textTables, id = inp.dataset.blockId, rk = inp.dataset.rowKey, ci = inp.dataset.colIdx; t[id] = t[id] || {}; t[id][rk] = t[id][rk] || {}; t[id][rk]['c' + ci] = inp.value; scheduleCloudPush('duty'); }; });
+      drawerBody.querySelectorAll('.duty-select-cell').forEach(sel => { sel.onchange = () => { if (!canEditDuty()) return; const t = getDutyDayObj(state.dutyDay).selectTables, id = sel.dataset.blockId, rk = sel.dataset.rowKey, ci = sel.dataset.colIdx; t[id] = t[id] || {}; t[id][rk] = t[id][rk] || {}; if (!sel.value) delete t[id][rk]['c' + ci]; else t[id][rk]['c' + ci] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); }; });
+      drawerBody.querySelectorAll('.duty-car-sel').forEach(sel => { sel.onchange = () => { if (!canEditDuty()) return; const c = getDutyDayObj(state.dutyDay).cars, id = sel.dataset.blockId, p = sel.dataset.period, f = sel.dataset.field; c[id] = c[id] || {}; c[id][p] = c[id][p] || {}; c[id][p][f] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); }; });
+      drawerBody.querySelectorAll('.duty-shift-sel').forEach(sel => { sel.onchange = () => { if (!canEditDuty()) return; const x = getDutyDayObj(state.dutyDay).shifts, id = sel.dataset.blockId, s = sel.dataset.shift, f = sel.dataset.field; x[id] = x[id] || {}; x[id][s] = x[id][s] || {}; x[id][s][f] = sel.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); }; });
 
       const hitBar = document.getElementById('dutyHitBar'), u = [...new Set(hits)];
       if (q) { hitBar.classList.remove('hidden'); hitBar.textContent = u.length ? `${q}（${u.length}）：${u.join('、')}` : `${q} 當日無符合勤務。`; } else hitBar.classList.add('hidden');
     }
 
-    window.dutyToggleColDetect = (blockId, rowKey) => { const k = `${blockId}::${rowKey}`; if (openBlockColPanels.has(k)) openBlockColPanels.delete(k); else openBlockColPanels.add(k); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyInsName = (id,n) => { if(!canEditDuty())return; const ta=document.getElementById('duty_ta_'+id); if(!ta)return; const s=ta.selectionStart??ta.value.length,e=ta.selectionEnd??ta.value.length; ta.value=ta.value.slice(0,s)+n+ta.value.slice(e); getDutyDayObj(state.dutyDay).texts[id]=ta.value; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyAddTextCol = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.cols=b.cols||['欄位1']; b.cols.push(`欄位${b.cols.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyRenameTextCol = (id,ci,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols))return; b.cols[ci]=(v||'').trim()||`欄位${ci+1}`; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelTextCol = (id,ci) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols)||b.cols.length<=1)return; b.cols.splice(ci,1); const t=getDutyDayObj(state.dutyDay).textTables[id]||{}; Object.keys(t).forEach(rk=>{ const next={}; b.cols.forEach((_,ni)=>{ const srcIdx=ni>=ci?ni+1:ni; next['c'+ni]=t[rk]['c'+srcIdx]||''; }); t[rk]=next; }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyAddTextRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.rows=b.rows||[]; b.rows.push(`列${b.rows.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyRenameTextRow = (id,ri,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows))return; const oldKey=b.rows[ri], newKey=(v||'').trim()||oldKey; b.rows[ri]=newKey; const t=getDutyDayObj(state.dutyDay).textTables; if(t[id]&&oldKey!==newKey){ t[id][newKey]=t[id][oldKey]||{}; delete t[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelTextRow = (id,ri) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows)||b.rows.length<=1)return; const key=b.rows[ri]; b.rows.splice(ri,1); const t=getDutyDayObj(state.dutyDay).textTables; if(t[id])delete t[id][key]; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyAddSelectCol = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.cols=b.cols||['欄位1']; b.cols.push(`欄位${b.cols.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyRenameSelectCol = (id,ci,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols))return; b.cols[ci]=(v||'').trim()||`欄位${ci+1}`; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelSelectCol = (id,ci) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.cols)||b.cols.length<=1)return; b.cols.splice(ci,1); const t=getDutyDayObj(state.dutyDay).selectTables[id]||{}; Object.keys(t).forEach(rk=>{ const next={}; b.cols.forEach((_,ni)=>{ const srcIdx=ni>=ci?ni+1:ni; next['c'+ni]=t[rk]['c'+srcIdx]||''; }); t[rk]=next; }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyAddSelectRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.rows=b.rows||[]; b.rows.push(`列${b.rows.length+1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyRenameSelectRow = (id,ri,v) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows))return; const oldKey=b.rows[ri], newKey=(v||'').trim()||oldKey; b.rows[ri]=newKey; const t=getDutyDayObj(state.dutyDay).selectTables; if(t[id]&&oldKey!==newKey){ t[id][newKey]=t[id][oldKey]||{}; delete t[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelSelectRow = (id,ri) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.rows)||b.rows.length<=1)return; const key=b.rows[ri]; b.rows.splice(ri,1); const t=getDutyDayObj(state.dutyDay).selectTables; if(t[id])delete t[id][key]; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyAddCarRow = (id) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b)return; b.periods=b.periods||[]; b.periods.push(`車號 ${300 + b.periods.length + 1}`); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyRenameCarRow = (id,pi,val) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.periods))return; const oldKey=b.periods[pi], newKey=(val||'').trim()||oldKey; b.periods[pi]=newKey; const dayObj=getDutyDayObj(state.dutyDay); if(dayObj.cars[id]&&oldKey!==newKey){ dayObj.cars[id][newKey]=dayObj.cars[id][oldKey]||{}; delete dayObj.cars[id][oldKey]; } scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
-    window.dutyDelCarRow = (id,pi) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(!b||!Array.isArray(b.periods)||b.periods.length<=1)return; const key=b.periods[pi]; b.periods.splice(pi,1); const dayObj=getDutyDayObj(state.dutyDay); if(dayObj.cars[id])delete dayObj.cars[id][key]; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutySetStandby = (id,half,rk,v) => { if(!canEditDuty())return; const s=getDutyDayObj(state.dutyDay).standby; s[id]=s[id]||{}; s[id][half]=s[id][half]||{}; if(!v)delete s[id][half][rk]; else s[id][half][rk]=v; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutySetSlot = (id,k,v) => { if(!canEditDuty())return; const x=getDutyDayObj(state.dutyDay).slots; x[id]=x[id]||{}; if(!v)delete x[id][k]; else x[id][k]=v; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     window.dutyChgCnt = (id,d) => { if(!canEditDuty())return; const b=state.dutyBlocks.find(x=>x.id===id); if(b){b.count=Math.min(12,Math.max(1,(b.count||1)+d)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth));} };
@@ -1486,87 +1257,32 @@
     document.getElementById('dutyDaySelect').onchange = (e) => { state.dutyDay = Number(e.target.value) || 1; renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutySearchInput').oninput = () => renderDutyTab(getMonthMeta(state.currentMonth));
     document.getElementById('dutyShowAllCb').onchange = () => renderDutyTab(getMonthMeta(state.currentMonth));
-
-    document.getElementById('dutyAddCourseTableBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); document.getElementById('dutyTextTableTitleInput').value = ''; document.getElementById('dutyTextTableRowsInput').value = SHIFTS.join(','); document.getElementById('dutyTextTableColsInput').value = '欄位1,欄位2'; openModal('dutyTextTableModal'); };
-    document.getElementById('dutyTextTableConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutyTextTableTitleInput').value.trim() || '課表'; const rows = document.getElementById('dutyTextTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); const cols = document.getElementById('dutyTextTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'tt_' + Date.now(), type: 'text_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyTextTableModal'); showToast('已新增課表'); };
-    document.getElementById('dutyAddSelectTableBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); document.getElementById('dutySelectTableTitleInput').value = ''; document.getElementById('dutySelectTableRowsInput').value = SHIFTS.join(','); document.getElementById('dutySelectTableColsInput').value = '欄位1,欄位2'; openModal('dutySelectTableModal'); };
-    document.getElementById('dutySelectTableConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutySelectTableTitleInput').value.trim() || '文字表格'; const rows = document.getElementById('dutySelectTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); const cols = document.getElementById('dutySelectTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'st_' + Date.now(), type: 'select_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutySelectTableModal'); showToast('已新增文字表格'); };
-    document.getElementById('dutyAddCarsBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); document.getElementById('dutyCarsTitleInput').value = ''; document.getElementById('dutyCarsPeriodsInput').value = '車號 301,車號 302,車號 305'; openModal('dutyCarsModal'); };
-    document.getElementById('dutyCarsConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutyCarsTitleInput').value.trim() || '車長 / 駕駛'; const periods = document.getElementById('dutyCarsPeriodsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'cars_' + Date.now(), type: 'cars', title, periods: periods.length ? periods : ['車號 301'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyCarsModal'); showToast('已新增車長/駕駛區塊'); };
+    document.getElementById('dutyAddCourseTableBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); openModal('dutyTextTableModal'); };
+    document.getElementById('dutyTextTableConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutyTextTableTitleInput').value.trim() || '課表'; const rows = document.getElementById('dutyTextTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); const cols = document.getElementById('dutyTextTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'tt_' + Date.now(), type: 'text_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyTextTableModal'); };
+    document.getElementById('dutyAddSelectTableBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); openModal('dutySelectTableModal'); };
+    document.getElementById('dutySelectTableConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutySelectTableTitleInput').value.trim() || '文字表格'; const rows = document.getElementById('dutySelectTableRowsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); const cols = document.getElementById('dutySelectTableColsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'st_' + Date.now(), type: 'select_table', title, rows: rows.length ? rows : SHIFTS.slice(), cols: cols.length ? cols : ['欄位1', '欄位2'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutySelectTableModal'); };
+    document.getElementById('dutyAddCarsBtn').onclick = () => { if (!canEditDuty()) return showToast('需值星或管理員權限', true); openModal('dutyCarsModal'); };
+    document.getElementById('dutyCarsConfirmBtn').onclick = () => { if (!canEditDuty()) return; const title = document.getElementById('dutyCarsTitleInput').value.trim() || '車長 / 駕駛'; const periods = document.getElementById('dutyCarsPeriodsInput').value.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean); state.dutyBlocks.unshift({ id: 'cars_' + Date.now(), type: 'cars', title, periods: periods.length ? periods : ['車號 301'] }); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); closeModal('dutyCarsModal'); };
     document.getElementById('dutyAddStandbyBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增待命班標題','待命班（上午 / 下午）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'sb_'+Date.now(),type:'standby',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddTextBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增文字大格標題'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'t_'+Date.now(),type:'text',title:t.trim()}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyAddSlotsBtn').onclick = () => { if(!canEditDuty())return; const t=prompt('新增格位區塊標題（如：哨兵、器材）'); if(!t||!t.trim())return; state.dutyBlocks.unshift({id:'s_'+Date.now(),type:'slots',title:t.trim(),periods:['單日'],count:2}); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyClearDayBtn').onclick = () => { if(!canEditDuty())return; state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]={texts:{},cars:{},shifts:{},slots:{},standby:{},textTables:{},selectTables:{}}; scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); };
     document.getElementById('dutyCopyPrevBtn').onclick = () => { if(!canEditDuty())return; const prev=state.dutyRecords[state.currentMonth]?.[state.dutyDay-1]; if(!prev)return showToast('前一日無勤務資料',true); state.dutyRecords[state.currentMonth]=state.dutyRecords[state.currentMonth]||{}; state.dutyRecords[state.currentMonth][state.dutyDay]=JSON.parse(JSON.stringify(prev)); scheduleCloudPush('duty'); renderDutyTab(getMonthMeta(state.currentMonth)); showToast('已複製前日勤務'); };
-    document.getElementById('dutyCopyReportBtn').onclick = async () => { const d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='text_table'){const tRec=dayObj.textTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=tRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${r['c'+ci]||'-'}`).join(' / ')}`);});} else if(b.type==='select_table'){const sRec=dayObj.selectTables[b.id]||{};const cols=b.cols||['欄位1'];(b.rows||[]).forEach(rk=>{const r=sRec[rk]||{};lines.push(`${rk}:${cols.map((c,ci)=>`${c}=${dutyPersonLabel(r['c'+ci],d)||'-'}`).join(' / ')}`);});} else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='standby'){const sRec=dayObj.standby[b.id]||{};STANDBY_RANKS.forEach(rk=>lines.push(`${rk}:上午${dutyPersonLabel((sRec.am||{})[rk],d)||'-'} / 下午${dutyPersonLabel((sRec.pm||{})[rk],d)||'-'}`));} else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
+    document.getElementById('dutyCopyReportBtn').onclick = async () => { const d=state.dutyDay,dayObj=getDutyDayObj(d); const lines=[`【${state.currentMonth}-${String(d).padStart(2,'0')} 勤務課表】`]; state.dutyBlocks.forEach(b=>{ lines.push(`■ ${b.title}`); if(b.type==='text')lines.push(dayObj.texts[b.id]||'-'); else if(b.type==='cars')(b.periods||[]).forEach(p=>{const r=(dayObj.cars[b.id]||{})[p]||{};lines.push(`${p}:車${dutyPersonLabel(r.c,d)||'-'}/駕${dutyPersonLabel(r.d,d)||'-'}`);}); else if(b.type==='shifts')SHIFTS.forEach(s=>{const r=(dayObj.shifts[b.id]||{})[s]||{};lines.push(`${s}:安${dutyPersonLabel(r.o,d)||'-'}/哨${dutyPersonLabel(r.l,d)||'-'}`);}); else(b.periods||['單日']).forEach(p=>{const n=Array.from({length:b.count||1},(_,k)=>dutyPersonLabel((dayObj.slots[b.id]||{})[`${p}__${k}`],d)).filter(Boolean);lines.push(`${p==='單日'?'':p+':'}${n.join('、')||'-'}`);}); }); try{await navigator.clipboard.writeText(lines.join('\n'));showToast('已複製勤務報表');}catch{prompt('複製：',lines.join('\n'));} };
 
     function renderRosterTab() {
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
       tbody.innerHTML = state.soldiers.map((s, idx) => {
         const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
-        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}">
-          <td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap">
-            <span class="drag-handle inline-block px-1 cursor-grab select-none" data-idx="${idx}" title="按住上下拖曳">⋮⋮</span>
-            <button type="button" onclick="window.moveSoldier(${idx},-1)" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button>
-            <button type="button" onclick="window.moveSoldier(${idx},1)" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button>
-          </td>
-          <td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','rank',this.value)" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td>
-          <td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','name',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td>
-          <td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td>
-          <td class="px-2 py-1.5 text-center"><button type="button" onclick="window.openEditSoldier('${escapeHtml(s.id)}')" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td>
-        </tr>`;
+        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1 cursor-grab select-none" data-idx="${idx}">⋮⋮</span><button type="button" onclick="window.moveSoldier(${idx},-1)" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" onclick="window.moveSoldier(${idx},1)" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" value="${escapeHtml(s.rank)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','rank',this.value)" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" value="${escapeHtml(s.name)}" onchange="window.inlineEditSoldier('${escapeHtml(s.id)}','name',this.value)" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',-1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" onclick="window.adjustRosterOwed('${escapeHtml(s.id)}',1)" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center"><button type="button" onclick="window.openEditSoldier('${escapeHtml(s.id)}')" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
       }).join('');
-
       let activeRow = null, overRow = null;
-      const clearMarks = () => {
-        tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
-      };
-
+      const clearMarks = () => tbody.querySelectorAll('.roster-row').forEach(r => r.classList.remove('roster-row-over', 'roster-row-dragging'));
       tbody.querySelectorAll('.drag-handle').forEach(handle => {
-        handle.addEventListener('pointerdown', (e) => {
-          if (!adminGuard()) return;
-          e.preventDefault();
-          dragSoldierIdx = Number(handle.dataset.idx);
-          activeRow = handle.closest('tr.roster-row');
-          if (activeRow) activeRow.classList.add('roster-row-dragging');
-          handle.setPointerCapture(e.pointerId);
-        });
-
-        handle.addEventListener('pointermove', (e) => {
-          if (dragSoldierIdx === null) return;
-          const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row');
-          if (hit !== overRow) {
-            clearMarks();
-            if (activeRow) activeRow.classList.add('roster-row-dragging');
-            overRow = hit;
-            if (overRow && overRow !== activeRow) overRow.classList.add('roster-row-over');
-          }
-        });
-
-        const finishDrag = (e) => {
-          if (dragSoldierIdx === null) return;
-          const targetRow = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row') || overRow;
-          const toIdx = targetRow ? Number(targetRow.dataset.idx) : dragSoldierIdx;
-          const fromIdx = dragSoldierIdx;
-          dragSoldierIdx = null;
-          activeRow = null;
-          overRow = null;
-          clearMarks();
-          if (fromIdx !== toIdx && !Number.isNaN(toIdx) && adminGuard()) {
-            const [m] = state.soldiers.splice(fromIdx, 1);
-            state.soldiers.splice(toIdx, 0, m);
-            scheduleCloudPush('schedule');
-            renderAll();
-          }
-        };
-
-        handle.addEventListener('pointerup', finishDrag);
-        handle.addEventListener('pointercancel', finishDrag);
+        handle.addEventListener('pointerdown', (e) => { if (!adminGuard()) return; e.preventDefault(); dragSoldierIdx = Number(handle.dataset.idx); activeRow = handle.closest('tr.roster-row'); if (activeRow) activeRow.classList.add('roster-row-dragging'); handle.setPointerCapture(e.pointerId); });
+        handle.addEventListener('pointermove', (e) => { if (dragSoldierIdx === null) return; const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row'); if (hit !== overRow) { clearMarks(); if (activeRow) activeRow.classList.add('roster-row-dragging'); overRow = hit; if (overRow && overRow !== activeRow) overRow.classList.add('roster-row-over'); } });
+        const finishDrag = (e) => { if (dragSoldierIdx === null) return; const targetRow = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr.roster-row') || overRow; const toIdx = targetRow ? Number(targetRow.dataset.idx) : dragSoldierIdx; const fromIdx = dragSoldierIdx; dragSoldierIdx = null; activeRow = null; overRow = null; clearMarks(); if (fromIdx !== toIdx && !Number.isNaN(toIdx) && adminGuard()) { const [m] = state.soldiers.splice(fromIdx, 1); state.soldiers.splice(toIdx, 0, m); scheduleCloudPush('schedule'); renderAll(); } };
+        handle.addEventListener('pointerup', finishDrag); handle.addEventListener('pointercancel', finishDrag);
       });
     }
 
@@ -1597,62 +1313,37 @@
 
     document.getElementById('authTabLoginBtn').onclick = () => switchAuthMode('login');
     document.getElementById('authTabRegisterBtn').onclick = () => switchAuthMode('register');
-    document.getElementById('authUsernameInput').oninput = (e) => {
-      const u = normalizeUsername(e.target.value);
-      document.getElementById('authVirtualPreview').textContent = `${u || '...'}@${VIRTUAL_DOMAIN}`;
-    };
+    document.getElementById('authUsernameInput').oninput = (e) => { document.getElementById('authVirtualPreview').textContent = `${normalizeUsername(e.target.value) || '...'}@${VIRTUAL_DOMAIN}`; };
 
     document.getElementById('authCredForm').onsubmit = async (e) => {
-      e.preventDefault();
-      setAuthError('');
+      e.preventDefault(); setAuthError('');
       if (!auth) return setAuthError('Auth 尚未初始化');
-      const username = normalizeUsername(document.getElementById('authUsernameInput').value);
-      const pwd = document.getElementById('authPasswordInput').value;
+      const username = normalizeUsername(document.getElementById('authUsernameInput').value), pwd = document.getElementById('authPasswordInput').value;
       if (!username || username.length < 3) return setAuthError('請輸入至少 3 個英數字的自訂帳號');
       if (!pwd || pwd.length < 6) return setAuthError('密碼至少需要 6 碼');
       const virtualEmail = usernameToVirtualEmail(username);
-
       if (authMode === 'register') {
-        const rank = document.getElementById('authRankInput').value.trim();
-        const name = document.getElementById('authNameInput').value.trim();
+        const rank = document.getElementById('authRankInput').value.trim(), name = document.getElementById('authNameInput').value.trim();
         if (!rank || !name) return setAuthError('註冊時請填寫「級職」與「姓名」');
-        try {
-          await createUserWithEmailAndPassword(auth, virtualEmail, pwd);
-        } catch (err) {
-          const code = err?.code || '';
-          if (code === 'auth/email-already-in-use') setAuthError('此自訂帳號已被註冊，請改用其他帳號或直接登入');
-          else setAuthError(`註冊失敗（${code || 'unknown'}）`);
-        }
+        try { await createUserWithEmailAndPassword(auth, virtualEmail, pwd); }
+        catch (err) { setAuthError(err?.code === 'auth/email-already-in-use' ? '此自訂帳號已被註冊，請改用其他帳號或直接登入' : `註冊失敗（${err?.code || 'unknown'}）`); }
       } else {
-        try {
-          await signInWithEmailAndPassword(auth, virtualEmail, pwd);
-        } catch (err) {
-          const code = err?.code || '';
-          if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') setAuthError('帳號或密碼錯誤');
-          else setAuthError(`登入失敗（${code || 'unknown'}）`);
-        }
+        try { await signInWithEmailAndPassword(auth, virtualEmail, pwd); }
+        catch (err) { setAuthError((err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') ? '帳號或密碼錯誤' : `登入失敗（${err?.code || 'unknown'}）`); }
       }
     };
 
-    async function startGoogleLogin() {
-      setAuthError('');
-      if (!auth) return showToast('Auth 尚未初始化', true);
+    document.getElementById('googleLoginBtn').onclick = async () => {
+      setAuthError(''); if (!auth) return showToast('Auth 尚未初始化', true);
       if (location.protocol === 'file:') return showToast('請改用 http://localhost 或 https:// 網址開啟', true);
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
+      const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
+      try { await signInWithPopup(auth, provider); }
+      catch (err) {
         const code = err?.code || 'unknown';
-        console.error('Google login error:', err);
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-          setAuthError('瀏覽器阻擋 Google 登入彈窗，請改用上方「自訂帳號登入/註冊」或改用支援彈窗的瀏覽器');
-          return;
-        }
-        setAuthError(`Google 登入失敗（${code}）`);
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') setAuthError('瀏覽器阻擋 Google 登入彈窗，請改用自訂帳號登入或改用支援彈窗的瀏覽器');
+        else setAuthError(`Google 登入失敗（${code}）`);
       }
-    }
-    document.getElementById('googleLoginBtn').onclick = startGoogleLogin;
+    };
 
     document.getElementById('recheckAuthBtn').onclick = () => { if (currentUser) checkAccessAndGate(currentUser); };
 
@@ -1687,14 +1378,8 @@
       if (!adminGuard('僅管理員可修改密碼') || !authConfigDocRef) return;
       const v = document.getElementById('newViewerPwdInput').value.trim(), d = document.getElementById('newDutyPwdInput').value.trim(), a = document.getElementById('newAdminPwdInput').value.trim();
       if (!v || !d || !a) return showToast('請輸入三組密碼', true);
-      try {
-        await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true });
-        authConfigPasswords = { viewer: v, duty: d, admin: a };
-        document.getElementById('newViewerPwdInput').value = '';
-        document.getElementById('newDutyPwdInput').value = '';
-        document.getElementById('newAdminPwdInput').value = '';
-        showToast('已更新三組密碼');
-      } catch { showToast('密碼更新失敗，請檢查 Firestore 規則', true); }
+      try { await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true }); authConfigPasswords = { viewer: v, duty: d, admin: a }; ['newViewerPwdInput','newDutyPwdInput','newAdminPwdInput'].forEach(id => document.getElementById(id).value = ''); showToast('已更新三組密碼'); }
+      catch { showToast('密碼更新失敗，請檢查 Firestore 規則', true); }
     };
     document.getElementById('refreshAccessListBtn').onclick = loadAccessRequests;
     window.addEventListener('pointerup', () => { isPointerDown = false; });
