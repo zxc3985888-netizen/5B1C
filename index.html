@@ -48,7 +48,6 @@
     .toast-item { animation: fadeUp 0.2s ease-out; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    /* 交接燈號樣式 */
     .handover-beacon {
       display: inline-flex;
       align-items: center;
@@ -59,47 +58,15 @@
       font-weight: 700;
       border: 1px solid rgba(255,255,255,0.12);
     }
-    .beacon-bulb {
-      width: 9px;
-      height: 9px;
-      border-radius: 9999px;
-      flex-shrink: 0;
-    }
-    .beacon-normal {
-      background: rgba(16, 185, 129, 0.14);
-      border-color: rgba(52, 211, 153, 0.45);
-      color: #6ee7b7;
-    }
-    .beacon-normal .beacon-bulb {
-      background: #34d399;
-      box-shadow: 0 0 8px #34d399;
-    }
-    .beacon-handovering {
-      background: rgba(245, 158, 11, 0.18);
-      border-color: rgba(251, 191, 36, 0.7);
-      color: #fde68a;
-    }
-    .beacon-handovering .beacon-bulb {
-      background: #fbbf24;
-      box-shadow: 0 0 12px #fbbf24, 0 0 20px rgba(245, 158, 11, 0.65);
-      animation: beaconPulse 0.9s ease-in-out infinite;
-    }
-    .beacon-completed {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.55);
-      color: #bae6fd;
-    }
-    .beacon-completed .beacon-bulb {
-      background: #38bdf8;
-      box-shadow: 0 0 9px #38bdf8;
-    }
-    @keyframes beaconPulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.35); opacity: 0.45; }
-    }
-    @media (max-width: 640px) {
-      .sheet-tab { padding-left: 10px; padding-right: 10px; font-size: 11px; }
-    }
+    .beacon-bulb { width: 9px; height: 9px; border-radius: 9999px; flex-shrink: 0; }
+    .beacon-normal { background: rgba(16, 185, 129, 0.14); border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .beacon-normal .beacon-bulb { background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .beacon-handovering { background: rgba(245, 158, 11, 0.18); border-color: rgba(251, 191, 36, 0.7); color: #fde68a; }
+    .beacon-handovering .beacon-bulb { background: #fbbf24; box-shadow: 0 0 12px #fbbf24, 0 0 20px rgba(245, 158, 11, 0.65); animation: beaconPulse 0.9s ease-in-out infinite; }
+    .beacon-completed { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+    .beacon-completed .beacon-bulb { background: #38bdf8; box-shadow: 0 0 9px #38bdf8; }
+    @keyframes beaconPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.45; } }
+    @media (max-width: 640px) { .sheet-tab { padding-left: 10px; padding-right: 10px; font-size: 11px; } }
   </style>
 </head>
 <body class="flex flex-col bg-[#121212] text-gray-200" style="height: 100dvh; min-height: 100dvh;">
@@ -187,7 +154,6 @@
       </div>
     </div>
   </div>
-
   <!-- 獨立分層 Header -->
   <header class="bg-[#1e1e1e] border-b border-[#2d2d2d] px-2.5 py-1.5 flex flex-col gap-1.5 shrink-0 z-40">
     <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
@@ -231,7 +197,6 @@
       <button id="quickCodesBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-[#2d2d2d] text-gray-200 border border-[#444] text-xs font-bold">🎨 改色</button>
     </div>
   </header>
-
   <main class="flex-1 min-h-0 overflow-hidden relative bg-[#121212]">
     <section id="tab-schedule" class="h-full w-full flex flex-col">
       <div id="gridScrollContainer" class="sheet-scroll flex-1 overflow-auto relative view-mode">
@@ -320,7 +285,7 @@
         </div>
         <div class="bg-[#1e1e1e] border border-[#2d2d2d] rounded-xl p-4 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <div><div class="text-xs font-bold text-emerald-300">帳號審核、授權與刪除</div><div class="text-[11px] text-gray-400">顯示級職、姓名、帳號與綁定狀態，管理員可授權、停用或刪除</div></div>
+            <div><div class="text-xs font-bold text-emerald-300">帳號審核、授權與刪除</div><div class="text-[11px] text-gray-400">顯示級職、姓名、帳號與綁定狀態，管理員可編輯級職姓名、授權、停用或刪除</div></div>
             <button id="refreshAccessListBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[#2d2d2d] hover:bg-[#3f3f46] text-xs font-bold text-gray-200">重新整理</button>
           </div>
           <div id="accessRequestList" class="space-y-2 max-h-72 overflow-y-auto sheet-scroll"><div class="text-xs text-gray-500">尚未載入</div></div>
@@ -340,7 +305,6 @@
       </div>
     </section>
   </main>
-
   <nav class="bg-[#1a1a1a] border-t border-[#2d2d2d] flex items-center shrink-0 z-40 min-h-[48px] overflow-x-auto no-scrollbar" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
     <div class="flex items-center h-full px-1 border-r border-[#2d2d2d]"><div class="w-8 h-8 flex items-center justify-center text-emerald-400"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg></div></div>
     <button data-tab="schedule" type="button" class="sheet-tab h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">排假表</button>
@@ -349,7 +313,33 @@
     <button data-tab="codes" type="button" class="sheet-tab admin-only h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">代碼設定</button>
     <button data-tab="export" type="button" class="sheet-tab admin-only h-full px-4 text-xs font-bold whitespace-nowrap border-r border-[#2d2d2d] flex items-center transition">匯出/備份</button>
   </nav>
-
+  <!-- 管理員編輯帳號級職與姓名 Modal -->
+  <div id="adminEditUserModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-emerald-300">編輯帳號級職與姓名</h3>
+          <p id="adminEditUserMeta" class="text-[11px] text-gray-400 truncate"></p>
+        </div>
+        <button onclick="closeModal('adminEditUserModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <form id="adminEditUserForm" class="p-4 space-y-3">
+        <input type="hidden" id="adminEditUserUid" />
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">級職</label>
+          <input id="adminEditUserRank" type="text" placeholder="例如：上士、中尉、下士" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-300 mb-1">姓名</label>
+          <input id="adminEditUserName" type="text" required placeholder="請輸入姓名" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#2d2d2d]">
+          <button type="button" onclick="closeModal('adminEditUserModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">取消</button>
+          <button id="adminEditUserSubmitBtn" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <!-- 帳號與雙向綁定 Modal -->
   <div id="accountLinkModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3">
     <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
@@ -388,7 +378,6 @@
       </div>
     </div>
   </div>
-
   <!-- 新增課表 / 文字表格 / 車長駕駛 / 其他 Modals -->
   <div id="dutyTextTableModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
     <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
@@ -480,7 +469,6 @@
     </div>
   </div>
   <div id="toastContainer" class="fixed bottom-14 right-3 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
-
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import {
@@ -611,6 +599,7 @@
     let openBlockColPanels = new Set();
     let dutyShiftMode = 'auto', dutyManualShift = '1012', dutyClockTimer = null, lastAutoShiftStamp = '';
     let authConfigPasswords = { viewer: 'view1234', duty: 'duty1234', admin: 'admin1234' };
+    let accessRequestCache = {};
     let db = null, auth = null, scheduleDocRef = null, authConfigDocRef = null;
     try {
       const app = initializeApp(firebaseConfig);
@@ -892,21 +881,70 @@
       box.innerHTML = '<div class="text-xs text-gray-400">載入中...</div>';
       try {
         const snap = await getDocs(collection(db, 'access_requests'));
-        const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+        const rows = [];
+        accessRequestCache = {};
+        snap.forEach(d => {
+          const item = { id: d.id, ...d.data() };
+          rows.push(item);
+          accessRequestCache[d.id] = item;
+        });
         if (!rows.length) { box.innerHTML = '<div class="text-xs text-gray-500">目前沒有申請紀錄</div>'; return; }
         box.innerHTML = rows.map(r => {
-          const isProtected = r.id === SUPER_ADMIN_UID || (currentUser && r.id === currentUser.uid);
+          const isSuper = r.id === SUPER_ADMIN_UID;
+          const isSelf = !!(currentUser && r.id === currentUser.uid);
+          const isProtectedRole = isSuper || isSelf;
           const safeId = escapeHtml(r.id);
           const provs = Array.isArray(r.providers) ? r.providers.map(p => p === 'google.com' ? 'Google' : p === 'password' ? '帳密' : p).join('+') : '';
           const title = `${r.rank ? r.rank + ' ' : ''}${r.name || r.username || r.email || r.id}`;
           const sub = [r.username ? `帳號:${r.username}` : '', r.email || '', provs ? `綁定:${provs}` : ''].filter(Boolean).join(' · ');
-          const badge = r.id === SUPER_ADMIN_UID ? '最高管理員（已鎖定）' : `${r.status || ''} / ${r.role || ''}`;
-          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(title)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(sub)}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 shrink-0">${escapeHtml(badge)}</span></div><div class="flex flex-wrap items-center gap-1.5 justify-end"><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">授權檢視</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="duty" class="access-set-btn px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">授權值星</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="admin" class="access-set-btn px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">授權管理員</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" data-access-status="pending" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-amber-800 text-[11px] font-bold text-amber-100 disabled:opacity-30">停用</button><button type="button" ${isProtected?'disabled':''} data-access-uid="${safeId}" class="access-del-btn px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-[11px] font-bold text-rose-100 disabled:opacity-30">刪除</button></div></div>`;
+          const badge = isSuper ? '最高管理員（已鎖定）' : `${r.status || ''} / ${r.role || ''}`;
+          return `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${escapeHtml(title)}</div><div class="text-[10px] text-gray-400 truncate">${escapeHtml(sub)}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 shrink-0">${escapeHtml(badge)}</span></div><div class="flex flex-wrap items-center gap-1.5 justify-end"><button type="button" ${isSuper?'disabled':''} data-access-uid="${safeId}" class="access-edit-btn px-2 py-1 rounded bg-[#2d2d2d] hover:bg-[#3f3f46] text-[11px] font-bold text-emerald-300 disabled:opacity-30">編輯</button><button type="button" ${isProtectedRole?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-sky-800 text-[11px] font-bold text-white disabled:opacity-30">授權檢視</button><button type="button" ${isProtectedRole?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="duty" class="access-set-btn px-2 py-1 rounded bg-indigo-700 text-[11px] font-bold text-white disabled:opacity-30">授權值星</button><button type="button" ${isProtectedRole?'disabled':''} data-access-uid="${safeId}" data-access-status="approved" data-access-role="admin" class="access-set-btn px-2 py-1 rounded bg-emerald-700 text-[11px] font-bold text-white disabled:opacity-30">授權管理員</button><button type="button" ${isProtectedRole?'disabled':''} data-access-uid="${safeId}" data-access-status="pending" data-access-role="viewer" class="access-set-btn px-2 py-1 rounded bg-amber-800 text-[11px] font-bold text-amber-100 disabled:opacity-30">停用</button><button type="button" ${isProtectedRole?'disabled':''} data-access-uid="${safeId}" class="access-del-btn px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-[11px] font-bold text-rose-100 disabled:opacity-30">刪除</button></div></div>`;
         }).join('');
+        box.querySelectorAll('.access-edit-btn').forEach(btn => { btn.onclick = () => openAdminEditUserModal(btn.dataset.accessUid); });
         box.querySelectorAll('.access-set-btn').forEach(btn => { btn.onclick = () => setUserAccess(btn.dataset.accessUid, btn.dataset.accessStatus, btn.dataset.accessRole); });
         box.querySelectorAll('.access-del-btn').forEach(btn => { btn.onclick = () => deleteAccessRequest(btn.dataset.accessUid); });
       } catch { box.innerHTML = '<div class="text-xs text-rose-400">讀取失敗（請確認 Firestore 規則僅允許管理員讀取）</div>'; }
     }
+    function openAdminEditUserModal(uid) {
+      if (!adminGuard('僅管理員可編輯帳號級職與姓名')) return;
+      if (!uid || uid === SUPER_ADMIN_UID) return;
+      const item = accessRequestCache[uid] || {};
+      document.getElementById('adminEditUserUid').value = uid;
+      document.getElementById('adminEditUserMeta').textContent = `${item.username ? '帳號：' + item.username + ' · ' : ''}${item.email || uid}`;
+      document.getElementById('adminEditUserRank').value = item.rank || '';
+      document.getElementById('adminEditUserName').value = item.name || '';
+      openModal('adminEditUserModal');
+    }
+    document.getElementById('adminEditUserForm').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!adminGuard('僅管理員可編輯帳號級職與姓名')) return;
+      const uid = document.getElementById('adminEditUserUid').value;
+      const rank = document.getElementById('adminEditUserRank').value.trim();
+      const name = document.getElementById('adminEditUserName').value.trim();
+      if (!uid || uid === SUPER_ADMIN_UID) return;
+      if (!name) return showToast('請輸入姓名', true);
+      const btn = document.getElementById('adminEditUserSubmitBtn');
+      btn.disabled = true;
+      try {
+        await setDoc(doc(db, 'access_requests', uid), {
+          rank, name,
+          updatedBy: currentUser?.uid || '',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        if (currentUser && uid === currentUser.uid) {
+          currentAccessDoc = { ...(currentAccessDoc || {}), rank, name };
+          const profileLabel = `${rank ? rank + ' ' : ''}${name}${currentAccessDoc.username ? `（帳號：${currentAccessDoc.username}）` : ''}`;
+          document.getElementById('approvedProfileText').textContent = `級職姓名：${profileLabel}`;
+        }
+        closeModal('adminEditUserModal');
+        showToast('已更新級職與姓名');
+        await loadAccessRequests();
+      } catch (err) {
+        showToast(`更新失敗（${err?.code || 'unknown'}）`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    };
     async function setUserAccess(uid, status, role) {
       if (!adminGuard('僅管理員可調整帳號權限')) return;
       if (!db || !uid || uid === SUPER_ADMIN_UID || (currentUser && uid === currentUser.uid)) return;
@@ -1044,14 +1082,8 @@
     }
     function renderBeaconBadge(clockState) {
       if (isViewerOnly()) return '';
-      if (dutyShiftMode === 'manual') {
-        return `<span class="handover-beacon beacon-completed"><span class="beacon-bulb"></span><span>手動鎖定：${escapeHtml(dutyManualShift)}</span></span>`;
-      }
-      const cls = clockState.phase === 'handovering'
-        ? 'beacon-handovering'
-        : clockState.phase === 'completed'
-          ? 'beacon-completed'
-          : 'beacon-normal';
+      if (dutyShiftMode === 'manual') return `<span class="handover-beacon beacon-completed"><span class="beacon-bulb"></span><span>手動鎖定：${escapeHtml(dutyManualShift)}</span></span>`;
+      const cls = clockState.phase === 'handovering' ? 'beacon-handovering' : clockState.phase === 'completed' ? 'beacon-completed' : 'beacon-normal';
       return `<span class="handover-beacon ${cls}"><span class="beacon-bulb"></span><span>${escapeHtml(clockState.phaseLabel)}</span></span>`;
     }
     function computeDutyAndIdlePool(dayObj, inCampPpl) {
@@ -1181,19 +1213,8 @@
         if (showDutyPoolPanel) {
           const { activeList, idleList, clockState } = computeDutyAndIdlePool(dayObj, inCampPpl);
           const handoverCount = activeList.filter(x => x.isHandover).length;
-          const beaconBarHtml = isViewerOnly()
-            ? ''
-            : `<div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]">
-              <div class="flex items-center gap-2 flex-wrap">${renderBeaconBadge(clockState)}<span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span></div>
-              <div class="flex items-center gap-1.5"><button type="button" onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button><select onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white">${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}</select></div>
-            </div>`;
-          poolEl.innerHTML = `
-            ${beaconBarHtml}
-            <div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5"><div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div><div class="text-[11px] text-gray-300">執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人${!isViewerOnly() && handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜ 閒置 <span class="font-bold text-emerald-300">${idleList.length}</span> 人</div></div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-              <div class="bg-[#121212] border border-sky-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 / 交接中 (${activeList.length})</div>${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags, isHandover }) => `<span class="px-2 py-0.5 rounded border text-[11px] ${!isViewerOnly() && isHandover ? 'bg-amber-950/80 border-amber-500/70 text-amber-100' : 'bg-sky-950/90 border-sky-700/60 text-sky-100'}" title="${escapeHtml(tags.join('、'))}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="opacity-80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}</div>
-              <div class="bg-[#121212] border border-emerald-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-emerald-300 mb-1.5">閒置人員 (${idleList.length})</div>${idleList.length ? `<div class="flex flex-wrap gap-1.5">${idleList.map(s => `<span class="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-200 text-[11px]">${escapeHtml(s.rank)} ${escapeHtml(s.name)}</span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">在營人員皆已排定勤務</div>`}</div>
-            </div>`;
+          const beaconBarHtml = isViewerOnly() ? '' : `<div class="flex flex-wrap items-center justify-between gap-2 bg-[#121212] border border-[#2d2d2d] rounded-lg px-2.5 py-1.5 text-[11px]"><div class="flex items-center gap-2 flex-wrap">${renderBeaconBadge(clockState)}<span class="text-gray-500">本機 ${String(clockState.minute).padStart(2,'0')} 分（40交接 / 50完畢）</span></div><div class="flex items-center gap-1.5"><button type="button" onclick="window.setDutyShiftMode('auto')" class="px-2 py-0.5 rounded font-bold ${dutyShiftMode==='auto'?'bg-emerald-600 text-white':'bg-[#252525] text-gray-300'}">自動</button><select onchange="window.setDutyManualShift(this.value)" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-white">${SHIFTS.map(s => `<option value="${s}" ${dutyShiftMode==='manual'&&dutyManualShift===s?'selected':''}>手動 ${s}</option>`).join('')}</select></div></div>`;
+          poolEl.innerHTML = `${beaconBarHtml}<div class="flex items-center justify-between flex-wrap gap-1 border-b border-emerald-800/50 pb-1.5"><div class="text-xs font-bold text-emerald-300">人員動態整合（逐列比對，不含待命班）</div><div class="text-[11px] text-gray-300">執勤中 <span class="font-bold text-sky-300">${activeList.length}</span> 人${!isViewerOnly() && handoverCount ? `（交接 <span class="font-bold text-amber-300">${handoverCount}</span>）` : ''} ｜ 閒置 <span class="font-bold text-emerald-300">${idleList.length}</span> 人</div></div><div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"><div class="bg-[#121212] border border-sky-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-sky-300 mb-1.5">執勤中 / 交接中 (${activeList.length})</div>${activeList.length ? `<div class="flex flex-wrap gap-1.5">${activeList.map(({ soldier, tags, isHandover }) => `<span class="px-2 py-0.5 rounded border text-[11px] ${!isViewerOnly() && isHandover ? 'bg-amber-950/80 border-amber-500/70 text-amber-100' : 'bg-sky-950/90 border-sky-700/60 text-sky-100'}" title="${escapeHtml(tags.join('、'))}"><b>${escapeHtml(soldier.rank)}${escapeHtml(soldier.name)}</b> <span class="opacity-80">(${escapeHtml(tags.join(' / '))})</span></span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">目前尚無執勤指派</div>`}</div><div class="bg-[#121212] border border-emerald-900/60 rounded-lg p-2"><div class="text-[11px] font-bold text-emerald-300 mb-1.5">閒置人員 (${idleList.length})</div>${idleList.length ? `<div class="flex flex-wrap gap-1.5">${idleList.map(s => `<span class="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-200 text-[11px]">${escapeHtml(s.rank)} ${escapeHtml(s.name)}</span>`).join('')}</div>` : `<div class="text-[11px] text-gray-500">在營人員皆已排定勤務</div>`}</div></div>`;
         }
       }
       const drawerBody = document.getElementById('dutyDrawerBody');
