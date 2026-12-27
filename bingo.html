@@ -518,13 +518,25 @@
         </div>
         <button onclick="closeModal('textImportModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
       </div>
-      <div class="p-4 space-y-3">
-        <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 text-[11px] text-gray-300 space-y-1">
-          <div class="font-bold text-teal-300">支援冒號、口語與額度指令（例/休、慰、補、留、值、訓、在營）：</div>
-          <code class="block text-emerald-300">劉均均 8號補假 9-10例假 12-14:慰 積欠:+2 慰額:14 已慰:3</code>
-          <code class="block text-emerald-300">劉宥宥 2:補 8-9:留 15:在營 積欠:0 慰額:7 已慰:1</code>
+      <div class="p-4 space-y-3 max-h-[75vh] overflow-y-auto sheet-scroll">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-teal-300">勾選人員帶入姓名（免背名字）</span>
+            <div class="flex gap-2 text-[11px]">
+              <button type="button" id="tiSelectAll" class="text-emerald-400">全選</button>
+              <button type="button" id="tiSelectNone" class="text-gray-400">清空勾選</button>
+            </div>
+          </div>
+          <div id="textImportRosterList" class="max-h-32 overflow-y-auto sheet-scroll grid grid-cols-3 gap-1 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div>
         </div>
-        <textarea id="textImportInput" rows="6" placeholder="在這裡貼上文字..." class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-teal-500"></textarea>
+        <div class="flex flex-wrap gap-1.5 text-[11px]">
+          <button type="button" data-ti-chip=" 8號補假" class="ti-chip px-2 py-0.5 rounded bg-teal-900/70 text-teal-200 border border-teal-700/60">+8號補假</button>
+          <button type="button" data-ti-chip=" 9-10例假" class="ti-chip px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-700/60">+9-10例假</button>
+          <button type="button" data-ti-chip=" 12-14:慰" class="ti-chip px-2 py-0.5 rounded bg-sky-900/70 text-sky-200 border border-sky-700/60">+12-14:慰</button>
+          <button type="button" data-ti-chip=" 5:留" class="ti-chip px-2 py-0.5 rounded bg-emerald-900/70 text-emerald-200 border border-emerald-700/60">+5:留</button>
+          <button type="button" data-ti-chip=" 15:在營" class="ti-chip px-2 py-0.5 rounded bg-[#2a2a2a] text-gray-200 border border-[#444]">+15:在營</button>
+        </div>
+        <textarea id="textImportInput" rows="6" placeholder="勾選上方人員會自動插入姓名，再接日期假別（例：王大中 8號補假 9-10例假）" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-teal-500"></textarea>
         <div id="textImportResult" class="hidden text-[11px] rounded-lg p-2.5 border"></div>
       </div>
       <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-between gap-2">
@@ -1711,9 +1723,24 @@
 
     function renderRosterTab() {
       const tbody = document.getElementById('rosterTableBody'); if (!tbody) return;
+      const yr = state.currentMonth.slice(0, 4);
       tbody.innerHTML = state.soldiers.map((s, idx) => {
         const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
-        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}" draggable="true"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="-1" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="1" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" data-roster-act="rank" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.rank)}" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" data-roster-act="name" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.name)}" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold">${st.prevOwed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-300">${s.annualComfort}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold text-cyan-400">${st.yrComfortUsed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center"><button type="button" data-roster-act="edit" data-sid="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
+        const hasBase = Object.prototype.hasOwnProperty.call(state.comfortYearBaselines?.[yr] || {}, s.id);
+        const baseVal = hasBase ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (Number(s.histComfort) || 0);
+        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}" draggable="true">`
+          + `<td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="-1" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="1" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td>`
+          + `<td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" data-roster-act="rank" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.rank)}" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td>`
+          + `<td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" data-roster-act="name" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.name)}" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td>`
+          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" data-roster-act="prevOwed" data-sid="${escapeHtml(s.id)}" value="${Number(s.prevOwed)||0}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-white"/></td>`
+          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td>`
+          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
+          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" min="0" data-roster-act="annualComfort" data-sid="${escapeHtml(s.id)}" value="${Number(s.annualComfort)||0}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-300"/></td>`
+          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]" title="年初/歷史已慰基準（總計：${st.yrComfortUsed}）"><input type="number" min="0" data-roster-act="histComfort" data-sid="${escapeHtml(s.id)}" value="${baseVal}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-400"/><div class="text-[10px] text-gray-400">計${st.yrComfortUsed}</div></td>`
+          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
+          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td>`
+          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
+          + `<td class="px-2 py-1.5 text-center"><button type="button" data-roster-act="edit" data-sid="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
       }).join('');
       tbody.querySelectorAll('button[data-roster-act]').forEach(btn => {
         btn.onclick = () => {
@@ -1810,7 +1837,26 @@
       tbody.addEventListener('pointerup', finishPointerDrag);
       tbody.addEventListener('pointercancel', finishPointerDrag);
     })();
-    window.inlineEditSoldier = (sid, field, val) => { if (!adminGuard()) return; const s = state.soldiers.find(x => x.id === sid); if (!s) return; const v = String(val || '').trim(); if (!v) return; if (field === 'rank') s.rank = v; else if (field === 'name') s.name = v; scheduleCloudPush('leave'); renderAll(); };
+    window.inlineEditSoldier = (sid, field, val) => {
+      if (!adminGuard()) return;
+      const s = state.soldiers.find(x => x.id === sid); if (!s) return;
+      if (field === 'rank' || field === 'name') {
+        const v = String(val || '').trim(); if (!v) return;
+        s[field] = v;
+      } else if (field === 'prevOwed') {
+        s.prevOwed = Number(val) || 0;
+      } else if (field === 'annualComfort') {
+        s.annualComfort = Math.max(0, Number(val) || 0);
+      } else if (field === 'histComfort') {
+        const hv = Math.max(0, Number(val) || 0);
+        const yr = state.currentMonth.slice(0, 4);
+        state.comfortYearBaselines = state.comfortYearBaselines || {};
+        state.comfortYearBaselines[yr] = state.comfortYearBaselines[yr] || {};
+        state.comfortYearBaselines[yr][sid] = hv;
+        s.histComfort = hv;
+      }
+      scheduleCloudPush('leave'); renderAll();
+    };
     window.adjustRosterOwed = (sid, delta) => { if (!adminGuard()) return; state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {}; state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta; scheduleCloudPush('leave'); renderRosterTab(); };
     window.adjustRosterComfortUsed = (sid, delta) => { if (!adminGuard()) return; const yr = state.currentMonth.slice(0, 4); state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} }; state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta; scheduleCloudPush('leave'); renderRosterTab(); };
     window.adjustRosterComfortRemain = (sid, delta) => { if (!adminGuard()) return; const yr = state.currentMonth.slice(0, 4); state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} }; state.comfortAdjustments[yr].remain[sid] = (Number(state.comfortAdjustments[yr].remain[sid]) || 0) + delta; scheduleCloudPush('leave'); renderRosterTab(); };
@@ -2090,10 +2136,66 @@
     document.getElementById('importJsonInput').onchange = async (e) => { if (!adminGuard()) return; const f = e.target.files?.[0]; if (!f) return; try { const data = JSON.parse(await f.text()); applyRemoteLeave(data); applyRemoteDuty(data); await pushBothManual(); showToast('已匯入並同步雲端'); } catch { showToast('JSON 格式錯誤', true); } };
     document.getElementById('resetDemoBtn').onclick = async () => { if (!adminGuard()) return; if (!confirm('確定重設為預設範例資料？')) return; state = createDemoState(); await pushBothManual(); renderAll(); showToast('已重設預設資料'); };
 
+    function renderTextImportRoster() {
+      const box = document.getElementById('textImportRosterList');
+      if (!box) return;
+      box.innerHTML = state.soldiers.map(s =>
+        `<label class="flex items-center gap-1 text-[11px] text-gray-200 cursor-pointer"><input type="checkbox" class="ti-sid" data-name="${escapeHtml(s.name)}" value="${escapeHtml(s.id)}" />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`
+      ).join('');
+      box.querySelectorAll('.ti-sid').forEach(cb => {
+        cb.onchange = () => {
+          const ta = document.getElementById('textImportInput');
+          const name = cb.dataset.name;
+          const lines = (ta.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const idx = lines.findIndex(l => l === name || l.startsWith(name + ' '));
+          if (cb.checked) {
+            if (idx === -1) lines.push(name);
+          } else if (idx !== -1) {
+            lines.splice(idx, 1);
+          }
+          ta.value = lines.join('\n');
+        };
+      });
+    }
     document.getElementById('openTextImportBtn').onclick = () => {
       if (!adminGuard('僅管理員可使用文字自動填表')) return;
       document.getElementById('textImportResult').classList.add('hidden');
+      renderTextImportRoster();
       openModal('textImportModal');
+    };
+    document.getElementById('tiSelectAll').onclick = () => {
+      const ta = document.getElementById('textImportInput');
+      const existing = (ta.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const map = new Map();
+      existing.forEach(l => {
+        const sp = l.indexOf(' ');
+        const k = sp > 0 ? l.slice(0, sp) : l;
+        map.set(k, l);
+      });
+      document.querySelectorAll('.ti-sid').forEach(cb => {
+        cb.checked = true;
+        if (!map.has(cb.dataset.name)) map.set(cb.dataset.name, cb.dataset.name);
+      });
+      ta.value = [...map.values()].join('\n');
+    };
+    document.getElementById('tiSelectNone').onclick = () => {
+      document.querySelectorAll('.ti-sid').forEach(cb => cb.checked = false);
+      document.getElementById('textImportInput').value = '';
+    };
+    document.querySelectorAll('.ti-chip').forEach(btn => {
+      btn.onclick = () => {
+        const ta = document.getElementById('textImportInput');
+        const chip = btn.dataset.tiChip || '';
+        const lines = (ta.value || '').split(/\r?\n/);
+        const lastIdx = lines.length - 1;
+        if (lastIdx >= 0 && lines[lastIdx].trim()) {
+          lines[lastIdx] = lines[lastIdx].trimEnd() + chip;
+        } else {
+          lines.push(chip.trim());
+        }
+        ta.value = lines.join('\n');
+        ta.focus();
+      };
     };
     document.getElementById('textImportSampleBtn').onclick = () => {
       document.getElementById('textImportInput').value =
