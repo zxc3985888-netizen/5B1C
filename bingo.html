@@ -187,6 +187,7 @@
       <div class="h-4 w-px bg-[#3a3a3a] mx-0.5 shrink-0"></div>
       <button id="openBatchBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-500 text-black text-xs font-bold">⚡ 指定區間套用</button>
       <button id="openTextImportBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-teal-500 text-black text-xs font-bold">📝 文字自動填表</button>
+      <button id="openTouchFillBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-sky-400 text-black text-xs font-bold">👆 觸控快填</button>
       <button id="quickCodesBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-full bg-[#2d2d2d] text-gray-200 border border-[#444] text-xs font-bold">🎨 改色</button>
     </div>
   </header>
@@ -519,8 +520,8 @@
       <div class="p-4 space-y-3">
         <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 text-[11px] text-gray-300 space-y-1">
           <div class="font-bold text-teal-300">寫法範例（支援簡寫：例/休、慰、補、留、值、訓、在營）：</div>
-          <code class="block text-emerald-300">王大中 1-3:例 5:留 12-14:慰</code>
-          <code class="block text-emerald-300">劉致瑋 2:補 8-9:留 15:在營</code>
+          <code class="block text-emerald-300">劉均均 1-3:例 5:留 12-14:慰</code>
+          <code class="block text-emerald-300">劉宥宥 2:補 8-9:留 15:在營</code>
         </div>
         <textarea id="textImportInput" rows="6" placeholder="在這裡貼上文字..." class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-teal-500"></textarea>
         <div id="textImportResult" class="hidden text-[11px] rounded-lg p-2.5 border"></div>
@@ -531,6 +532,44 @@
           <button type="button" onclick="closeModal('textImportModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">關閉</button>
           <button id="textImportApplyBtn" type="button" class="px-4 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-black text-xs font-bold">自動填表並同步</button>
         </div>
+      </div>
+    </div>
+  </div>
+  <div id="touchFillModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div class="bg-[#1e1e1e] border border-[#3a3a3a] rounded-t-2xl sm:rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2d2d2d] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-sky-300">👆 手機觸控快填</h3>
+          <p class="text-[11px] text-gray-400">不用打字：選假別 → 點起點與終點 → 勾人員套用</p>
+        </div>
+        <button onclick="closeModal('touchFillModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 max-h-[75vh] overflow-y-auto sheet-scroll">
+        <div>
+          <div class="text-xs font-bold text-gray-300 mb-1.5">1. 選擇要填入的假別</div>
+          <div id="touchFillCodePalette" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-gray-300">2. 點選日期區間（點兩下選起訖）</span>
+            <span id="touchFillRangeText" class="text-[11px] text-sky-300 font-bold">尚未選擇</span>
+          </div>
+          <div id="touchFillDayGrid" class="grid grid-cols-7 gap-1"></div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-gray-300">3. 勾選人員</span>
+            <div class="flex gap-2 text-xs">
+              <button type="button" id="touchFillSelectAll" class="text-emerald-400">全選</button>
+              <button type="button" id="touchFillSelectNone" class="text-gray-400">全不選</button>
+            </div>
+          </div>
+          <div id="touchFillRosterList" class="max-h-36 overflow-y-auto sheet-scroll grid grid-cols-2 gap-1.5 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div>
+        </div>
+      </div>
+      <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-end gap-2">
+        <button type="button" onclick="closeModal('touchFillModal')" class="px-3.5 py-1.5 rounded-lg border border-[#3a3a3a] text-gray-300 text-xs">關閉</button>
+        <button id="touchFillApplyBtn" type="button" class="px-4 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-black text-xs font-bold">套用並同步</button>
       </div>
     </div>
   </div>
@@ -2015,8 +2054,8 @@
       openModal('textImportModal');
     };
     document.getElementById('textImportSampleBtn').onclick = () => {
-      const s1 = state.soldiers[0]?.name || '王大中';
-      const s2 = state.soldiers[1]?.name || '劉致瑋';
+      const s1 = '劉均均';
+      const s2 = '劉宥宥';
       document.getElementById('textImportInput').value = `${s1} 1-3:例 5:留 12-13:慰\n${s2} 2:補 8-9:留`;
     };
     document.getElementById('textImportApplyBtn').onclick = () => {
@@ -2081,6 +2120,74 @@
       resBox.textContent = `已自動填入 ${applied} 格。` + (unmatched.length ? ` 找不到姓名：${unmatched.join('、')}` : '全部姓名比對成功！');
       resBox.classList.remove('hidden');
       showToast(`已自動填入 ${applied} 格`);
+    };
+
+    let tfCode = 'rest', tfStart = null, tfEnd = null;
+    function renderTouchFillUI() {
+      const meta = getMonthMeta(state.currentMonth);
+      const pal = document.getElementById('touchFillCodePalette');
+      pal.innerHTML = '';
+      state.codes.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `px-2.5 py-1 rounded-full text-xs font-bold border ${tfCode === c.id ? 'ring-2 ring-white border-white scale-105' : 'border-transparent opacity-80'}`;
+        b.style.backgroundColor = c.bg; b.style.color = c.text; b.textContent = c.label;
+        b.onclick = () => { tfCode = c.id; renderTouchFillUI(); };
+        pal.appendChild(b);
+      });
+      const clr = document.createElement('button');
+      clr.type = 'button';
+      clr.className = `px-2.5 py-1 rounded-full text-xs font-bold border ${tfCode === '' ? 'bg-gray-200 text-black ring-2 ring-white border-white' : 'bg-[#2d2d2d] text-gray-300 border-[#444]'}`;
+      clr.textContent = '清除(在營)';
+      clr.onclick = () => { tfCode = ''; renderTouchFillUI(); };
+      pal.appendChild(clr);
+
+      const rangeText = document.getElementById('touchFillRangeText');
+      if (tfStart && tfEnd) rangeText.textContent = `${tfStart} ～ ${tfEnd} 日`;
+      else if (tfStart) rangeText.textContent = `已選起點：${tfStart} 日（再點終點）`;
+      else rangeText.textContent = '尚未選擇';
+
+      const grid = document.getElementById('touchFillDayGrid');
+      grid.innerHTML = meta.days.map(d => {
+        const inRange = tfStart && tfEnd && d.day >= tfStart && d.day <= tfEnd;
+        const isEdge = (tfStart === d.day) || (tfEnd === d.day);
+        const cls = isEdge ? 'bg-sky-400 text-black border-white font-bold' : inRange ? 'bg-sky-700/70 text-white border-sky-400' : (d.isHoliday || d.isWeekend) ? 'bg-[#2a1d1d] text-rose-300 border-[#3a3a3a]' : 'bg-[#121212] text-gray-300 border-[#3a3a3a]';
+        return `<button type="button" data-tfday="${d.day}" class="tf-day-btn py-1.5 rounded-lg text-xs border ${cls}">${d.day}</button>`;
+      }).join('');
+      grid.querySelectorAll('.tf-day-btn').forEach(btn => {
+        btn.onclick = () => {
+          const d = Number(btn.dataset.tfday);
+          if (!tfStart || (tfStart && tfEnd)) { tfStart = d; tfEnd = null; }
+          else { if (d < tfStart) { tfEnd = tfStart; tfStart = d; } else tfEnd = d; }
+          renderTouchFillUI();
+        };
+      });
+    }
+    document.getElementById('openTouchFillBtn').onclick = () => {
+      if (!adminGuard('僅管理員可使用觸控快填')) return;
+      tfCode = state.activeBrush ?? 'rest';
+      tfStart = null; tfEnd = null;
+      document.getElementById('touchFillRosterList').innerHTML = state.soldiers.map(s => `<label class="flex items-center gap-1.5 text-xs text-gray-200 cursor-pointer"><input type="checkbox" class="tf-sid" value="${escapeHtml(s.id)}" />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`).join('');
+      renderTouchFillUI();
+      openModal('touchFillModal');
+    };
+    document.getElementById('touchFillSelectAll').onclick = () => document.querySelectorAll('.tf-sid').forEach(cb => cb.checked = true);
+    document.getElementById('touchFillSelectNone').onclick = () => document.querySelectorAll('.tf-sid').forEach(cb => cb.checked = false);
+    document.getElementById('touchFillApplyBtn').onclick = () => {
+      if (!adminGuard()) return;
+      const sids = [...document.querySelectorAll('.tf-sid:checked')].map(cb => cb.value);
+      if (!sids.length) return showToast('請至少勾選一位人員', true);
+      if (!tfStart) return showToast('請先點選日期', true);
+      const start = tfStart, end = tfEnd || tfStart;
+      let count = 0;
+      for (const sid of sids) {
+        for (let d = start; d <= end; d++) { setCell(sid, d, tfCode); count++; }
+      }
+      saveLocalState();
+      dirty.leave = true;
+      scheduleCloudPush('leave', 80);
+      renderAll();
+      showToast(`觸控快填已套用 ${count} 格`);
     };
 
     if (auth) onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
