@@ -1895,7 +1895,10 @@
     };
     syncAuthPreview();
 
-    document.getElementById('authCredForm').onsubmit = async (e) => {
+    const authCredFormEl = document.getElementById('authCredForm'); if (authCredFormEl) authCredFormEl.dataset.esmBound = '1';
+    const googleLoginBtnEl = document.getElementById('googleLoginBtn'); if (googleLoginBtnEl) googleLoginBtnEl.dataset.esmBound = '1';
+    window.__5b1cAuthReady = true;
+    authCredFormEl.onsubmit = async (e) => {
       e.preventDefault(); setAuthError('');
       if (!auth) return setAuthError('Firebase Auth 尚未初始化，請檢查 Console 錯誤');
       const submitBtn = document.getElementById('authCredSubmitBtn');
@@ -2512,5 +2515,39 @@
       onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
     }
   </script>
+
+  <script>
+    (function() {
+      function bindFallback() {
+        var form = document.getElementById('authCredForm');
+        var gBtn = document.getElementById('googleLoginBtn');
+        var hint = document.getElementById('authErrorHint');
+        function showHint(msg) {
+          if (!hint) return;
+          hint.textContent = msg;
+          hint.classList.remove('hidden');
+        }
+        if (form && !form.dataset.esmBound) {
+          form.addEventListener('submit', function(e) {
+            if (window.__5b1cAuthReady) return;
+            e.preventDefault();
+            showHint('Firebase 模組尚未載入完成或被網路/擴充功能封鎖，請稍後再試或檢查 Console。');
+          });
+        }
+        if (gBtn && !gBtn.dataset.esmBound) {
+          gBtn.addEventListener('click', function() {
+            if (window.__5b1cAuthReady) return;
+            showHint('Firebase 模組尚未載入完成或被網路/擴充功能封鎖，請改用 http://localhost 或 https:// 網址開啟。');
+          });
+        }
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindFallback);
+      } else {
+        bindFallback();
+      }
+    })();
+  </script>
+
 </body>
 </html>
