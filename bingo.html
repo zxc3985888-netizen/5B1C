@@ -518,25 +518,23 @@
         </div>
         <button onclick="closeModal('textImportModal')" class="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
       </div>
-      <div class="p-4 space-y-3 max-h-[75vh] overflow-y-auto sheet-scroll">
+      <div class="p-4 space-y-3">
         <div>
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-bold text-teal-300">勾選人員帶入姓名（免背名字）</span>
+            <span class="text-[11px] font-bold text-teal-300">勾選人員帶入姓名（免記錯字）：</span>
             <div class="flex gap-2 text-[11px]">
-              <button type="button" id="tiSelectAll" class="text-emerald-400">全選</button>
-              <button type="button" id="tiSelectNone" class="text-gray-400">清空勾選</button>
+              <button type="button" id="tiSelectAllBtn" class="text-emerald-400">全選</button>
+              <button type="button" id="tiClearChecksBtn" class="text-gray-400">清除勾選</button>
+              <button type="button" id="tiInsertCheckedBtn" class="text-sky-300 font-bold">帶入勾選到下方</button>
             </div>
           </div>
-          <div id="textImportRosterList" class="max-h-32 overflow-y-auto sheet-scroll grid grid-cols-3 gap-1 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div>
+          <div id="textImportRosterChecks" class="max-h-28 overflow-y-auto sheet-scroll grid grid-cols-3 gap-1 bg-[#121212] p-2 rounded-lg border border-[#2d2d2d]"></div>
         </div>
-        <div class="flex flex-wrap gap-1.5 text-[11px]">
-          <button type="button" data-ti-chip=" 8號補假" class="ti-chip px-2 py-0.5 rounded bg-teal-900/70 text-teal-200 border border-teal-700/60">+8號補假</button>
-          <button type="button" data-ti-chip=" 9-10例假" class="ti-chip px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-700/60">+9-10例假</button>
-          <button type="button" data-ti-chip=" 12-14:慰" class="ti-chip px-2 py-0.5 rounded bg-sky-900/70 text-sky-200 border border-sky-700/60">+12-14:慰</button>
-          <button type="button" data-ti-chip=" 5:留" class="ti-chip px-2 py-0.5 rounded bg-emerald-900/70 text-emerald-200 border border-emerald-700/60">+5:留</button>
-          <button type="button" data-ti-chip=" 15:在營" class="ti-chip px-2 py-0.5 rounded bg-[#2a2a2a] text-gray-200 border border-[#444]">+15:在營</button>
+        <div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2.5 text-[11px] text-gray-300 space-y-1">
+          <div class="font-bold text-teal-300">支援冒號、口語與額度指令（例/休、慰、補、留、值、訓、在營）：</div>
+          <code class="block text-emerald-300">王大中 8號補假 9-10例假 12-14:慰 積欠:+2 慰額:14 已慰:3</code>
         </div>
-        <textarea id="textImportInput" rows="6" placeholder="勾選上方人員會自動插入姓名，再接日期假別（例：王大中 8號補假 9-10例假）" class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-teal-500"></textarea>
+        <textarea id="textImportInput" rows="6" placeholder="在這裡貼上文字，或上方勾選人員後點「帶入勾選到下方」..." class="w-full bg-[#121212] border border-[#3a3a3a] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-teal-500"></textarea>
         <div id="textImportResult" class="hidden text-[11px] rounded-lg p-2.5 border"></div>
       </div>
       <div class="px-4 py-3 bg-[#151515] border-t border-[#2d2d2d] flex justify-between gap-2">
@@ -633,7 +631,7 @@
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import {
       getAuth, GoogleAuthProvider, EmailAuthProvider,
-      signInWithPopup, signInWithRedirect, getRedirectResult, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword,
       linkWithPopup, linkWithCredential, signOut, onAuthStateChanged
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
     import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -1138,9 +1136,8 @@
         dutyReady = true;
         if (snap.exists()) {
           const d = snap.data();
-          if (snap.metadata.hasPendingWrites) return;
-          const remoteRev = Number(d.rev) || 0;
-          if (!pushing.duty && !dirty.duty && remoteRev > (Number(lastAppliedDutyRev) || 0)) {
+          if (!pushing.duty) {
+            dirty.duty = false;
             applyRemoteDuty(d);
           }
           state.lastSyncAt = Date.now();
@@ -1426,7 +1423,7 @@
       return state.dutyRecords[state.currentMonth][day] = r;
     }
     function showToast(msg, isError = false) { const c = document.getElementById('toastContainer'), el = document.createElement('div'); el.className = `toast-item px-3.5 py-2 rounded-xl text-xs font-bold shadow-lg border ${isError ? 'bg-red-900 border-red-600 text-red-100' : 'bg-[#262626] border-emerald-600/70 text-emerald-200'}`; el.textContent = msg; c.appendChild(el); setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2200); }
-    const escapeHtml = (str) => String(str).replace(/[&<>"'`/]/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;','/':'&#47;' }[s]));
+    const escapeHtml = (str) => String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
     window.openModal = (id) => document.getElementById(id).classList.remove('hidden');
     window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
@@ -1579,12 +1576,14 @@
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = mode === 'manual' ? 'manual' : (mode === 'auto' ? 'auto' : 'idle');
       if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
+      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
       pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     window.setDutyManualShift = (shift) => {
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = 'manual'; dutyManualShift = shift;
+      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
       pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
@@ -1725,21 +1724,9 @@
       const yr = state.currentMonth.slice(0, 4);
       tbody.innerHTML = state.soldiers.map((s, idx) => {
         const st = calcSoldierStats(s, state.currentMonth), rc = getRankColor(s.rank), adjText = st.adj > 0 ? `+${st.adj}` : String(st.adj);
-        const hasBase = Object.prototype.hasOwnProperty.call(state.comfortYearBaselines?.[yr] || {}, s.id);
-        const baseVal = hasBase ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (Number(s.histComfort) || 0);
-        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}" draggable="true">`
-          + `<td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="-1" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="1" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td>`
-          + `<td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" data-roster-act="rank" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.rank)}" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td>`
-          + `<td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" data-roster-act="name" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.name)}" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td>`
-          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" data-roster-act="prevOwed" data-sid="${escapeHtml(s.id)}" value="${Number(s.prevOwed)||0}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-white"/></td>`
-          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td>`
-          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
-          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" min="0" data-roster-act="annualComfort" data-sid="${escapeHtml(s.id)}" value="${Number(s.annualComfort)||0}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-300"/></td>`
-          + `<td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]" title="年初/歷史已慰基準（總計：${st.yrComfortUsed}）"><input type="number" min="0" data-roster-act="histComfort" data-sid="${escapeHtml(s.id)}" value="${baseVal}" class="w-14 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-400"/><div class="text-[10px] text-gray-400">計${st.yrComfortUsed}</div></td>`
-          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
-          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td>`
-          + `<td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td>`
-          + `<td class="px-2 py-1.5 text-center"><button type="button" data-roster-act="edit" data-sid="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
+        const hasYrBase = Object.prototype.hasOwnProperty.call(state.comfortYearBaselines?.[yr] || {}, s.id);
+        const baseVal = hasYrBase ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (Number(s.histComfort) || 0);
+        return `<tr class="roster-row border-b border-[#2d2d2d]" data-idx="${idx}" draggable="true"><td class="sticky left-0 z-10 bg-[#1e1e1e] px-1 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><span class="drag-handle inline-block px-1" data-idx="${idx}">⋮⋮</span><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="-1" ${idx===0?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↑</button><button type="button" data-roster-act="move" data-idx="${idx}" data-dir="1" ${idx===state.soldiers.length-1?'disabled':''} class="px-1 py-0.5 rounded bg-[#2d2d2d] text-[11px]">↓</button></td><td class="sticky left-[72px] z-10 px-1.5 py-1.5 border-r border-[#2d2d2d]" style="background:${rc.bg};color:${rc.text};"><input type="text" data-roster-act="rank" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.rank)}" class="w-full bg-black/25 rounded px-1.5 py-1 text-xs font-bold" style="color:${rc.text};"/></td><td class="sticky left-[168px] z-10 bg-[#1e1e1e] px-1.5 py-1.5 border-r border-[#2d2d2d]"><input type="text" data-roster-act="name" data-sid="${escapeHtml(s.id)}" value="${escapeHtml(s.name)}" class="w-full bg-[#121212] border border-[#3a3a3a] rounded px-1.5 py-1 text-xs font-bold text-white"/></td><td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" data-roster-act="prevOwed" data-sid="${escapeHtml(s.id)}" value="${Number(s.prevOwed) || 0}" class="w-16 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-white"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.owed>0?'text-rose-400':'text-emerald-400'}">${st.owed}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold">${adjText}</span><button type="button" data-roster-act="owed" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]"><input type="number" min="0" data-roster-act="annualComfort" data-sid="${escapeHtml(s.id)}" value="${Number(s.annualComfort) || 0}" class="w-16 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-300"/></td><td class="px-1.5 py-1.5 text-center border-r border-[#2d2d2d]" title="顯示：年已慰總計（可直接輸入年初/起始基準）"><input type="number" min="0" data-roster-act="histComfort" data-sid="${escapeHtml(s.id)}" value="${st.yrComfortUsed}" data-base="${baseVal}" class="w-16 bg-[#121212] border border-[#3a3a3a] rounded px-1 py-1 text-xs font-bold text-center text-cyan-400"/></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-cyan-300">${st.comfortUsedAdj>0?'+'+st.comfortUsedAdj:st.comfortUsedAdj}</span><button type="button" data-roster-act="used" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] font-bold ${st.yrComfortRemain<0?'text-rose-400':'text-emerald-400'}">${st.yrComfortRemain}</td><td class="px-2 py-1.5 text-center border-r border-[#2d2d2d] whitespace-nowrap"><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="-1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">-</button><span class="inline-block min-w-[26px] font-bold text-emerald-300">${st.comfortRemainAdj>0?'+'+st.comfortRemainAdj:st.comfortRemainAdj}</span><button type="button" data-roster-act="remain" data-sid="${escapeHtml(s.id)}" data-delta="1" class="w-6 h-6 rounded bg-[#2d2d2d] font-bold">+</button></td><td class="px-2 py-1.5 text-center"><button type="button" data-roster-act="edit" data-sid="${escapeHtml(s.id)}" class="px-2 py-1 rounded bg-[#2d2d2d] text-gray-200 text-[11px]">額度</button></td></tr>`;
       }).join('');
       tbody.querySelectorAll('button[data-roster-act]').forEach(btn => {
         btn.onclick = () => {
@@ -1839,22 +1826,27 @@
     window.inlineEditSoldier = (sid, field, val) => {
       if (!adminGuard()) return;
       const s = state.soldiers.find(x => x.id === sid); if (!s) return;
-      if (field === 'rank' || field === 'name') {
-        const v = String(val || '').trim(); if (!v) return;
-        s[field] = v;
-      } else if (field === 'prevOwed') {
-        s.prevOwed = Number(val) || 0;
-      } else if (field === 'annualComfort') {
-        s.annualComfort = Math.max(0, Number(val) || 0);
-      } else if (field === 'histComfort') {
-        const hv = Math.max(0, Number(val) || 0);
+      const v = String(val ?? '').trim();
+      if (field === 'rank') { if (!v) return; s.rank = v; }
+      else if (field === 'name') { if (!v) return; s.name = v; }
+      else if (field === 'prevOwed') { s.prevOwed = Number(v) || 0; }
+      else if (field === 'annualComfort') { s.annualComfort = Math.max(0, Number(v) || 0); }
+      else if (field === 'histComfort') {
         const yr = state.currentMonth.slice(0, 4);
+        const targetTotal = Math.max(0, Number(v) || 0);
+        const yrPrefix = `${yr}-`;
+        let yrComfort = 0;
+        Object.keys(state.records || {}).forEach(k => { if (k.startsWith(yrPrefix)) yrComfort += getMonthDelta(s, k).comfortMonth; });
+        const usedAdj = typeof state.comfortAdjustments?.[yr]?.used?.[s.id] === 'number' ? state.comfortAdjustments[yr].used[s.id] : 0;
+        const newBase = Math.max(0, targetTotal - yrComfort - usedAdj);
         state.comfortYearBaselines = state.comfortYearBaselines || {};
         state.comfortYearBaselines[yr] = state.comfortYearBaselines[yr] || {};
-        state.comfortYearBaselines[yr][sid] = hv;
-        s.histComfort = hv;
+        state.comfortYearBaselines[yr][s.id] = newBase;
+        s.histComfort = newBase;
       }
-      scheduleCloudPush('leave'); renderAll();
+      saveLocalState();
+      scheduleCloudPush('leave');
+      renderAll();
     };
     window.adjustRosterOwed = (sid, delta) => { if (!adminGuard()) return; state.adjustments[state.currentMonth] = state.adjustments[state.currentMonth] || {}; state.adjustments[state.currentMonth][sid] = (Number(state.adjustments[state.currentMonth][sid]) || 0) + delta; scheduleCloudPush('leave'); renderRosterTab(); };
     window.adjustRosterComfortUsed = (sid, delta) => { if (!adminGuard()) return; const yr = state.currentMonth.slice(0, 4); state.comfortAdjustments[yr] = state.comfortAdjustments[yr] || { used: {}, remain: {} }; state.comfortAdjustments[yr].used[sid] = (Number(state.comfortAdjustments[yr].used[sid]) || 0) + delta; scheduleCloudPush('leave'); renderRosterTab(); };
@@ -1876,84 +1868,29 @@
     document.getElementById('authTabLoginBtn').onclick = () => switchAuthMode('login');
     document.getElementById('authTabRegisterBtn').onclick = () => switchAuthMode('register');
     document.getElementById('authUsernameInput').oninput = (e) => { document.getElementById('authVirtualPreview').textContent = `${normalizeUsername(e.target.value) || '...'}@${VIRTUAL_DOMAIN}`; };
-    function formatAuthError(err, fallbackPrefix = '登入失敗') {
-      const code = err?.code || '';
-      if (code === 'auth/unauthorized-domain') return '此網域尚未加入 Firebase Authorized domains，請到 Firebase Console 新增。';
-      if (code === 'auth/operation-not-allowed') return 'Firebase 尚未啟用此登入方式（Google / Email）。';
-      if (code === 'auth/popup-blocked') return '瀏覽器封鎖彈窗，已改為導向登入。';
-      if (code === 'auth/popup-closed-by-user') return '已取消 Google 登入視窗。';
-      if (code === 'auth/network-request-failed') return '網路連線逾時或被防火牆阻擋。';
-      if (code === 'auth/email-already-in-use') return '此自訂帳號已被註冊。';
-      if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') return '帳號或密碼錯誤。';
-      return `${fallbackPrefix}（${code || err?.message || 'unknown'}）`;
-    }
-
-    const syncAuthPreview = () => {
-      const inp = document.getElementById('authUsernameInput');
-      const prev = document.getElementById('authVirtualPreview');
-      if (inp && prev) prev.textContent = `${normalizeUsername(inp.value) || '...'}@${VIRTUAL_DOMAIN}`;
-    };
-    syncAuthPreview();
-
-    const authCredFormEl = document.getElementById('authCredForm'); if (authCredFormEl) authCredFormEl.dataset.esmBound = '1';
-    const googleLoginBtnEl = document.getElementById('googleLoginBtn'); if (googleLoginBtnEl) googleLoginBtnEl.dataset.esmBound = '1';
-    window.__5b1cAuthReady = true;
-    authCredFormEl.onsubmit = async (e) => {
+    document.getElementById('authCredForm').onsubmit = async (e) => {
       e.preventDefault(); setAuthError('');
-      if (!auth) return setAuthError('Firebase Auth 尚未初始化，請檢查 Console 錯誤');
-      const submitBtn = document.getElementById('authCredSubmitBtn');
+      if (!auth) return setAuthError('Auth 尚未初始化');
       const username = normalizeUsername(document.getElementById('authUsernameInput').value), pwd = document.getElementById('authPasswordInput').value;
       if (!username || username.length < 3) return setAuthError('請輸入至少 3 個英數字的自訂帳號');
       if (!pwd || pwd.length < 6) return setAuthError('密碼至少需要 6 碼');
       const virtualEmail = usernameToVirtualEmail(username);
-      const origText = submitBtn ? submitBtn.textContent : '';
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = authMode === 'register' ? '註冊中...' : '登入中...'; }
-      try {
-        if (authMode === 'register') {
-          const rank = document.getElementById('authRankInput').value.trim(), name = document.getElementById('authNameInput').value.trim();
-          if (!rank || !name) { setAuthError('註冊時請填寫「級職」與「姓名」'); return; }
-          await createUserWithEmailAndPassword(auth, virtualEmail, pwd);
-        } else {
-          await signInWithEmailAndPassword(auth, virtualEmail, pwd);
-        }
-      } catch (err) {
-        console.error('Cred auth error:', err);
-        setAuthError(formatAuthError(err, authMode === 'register' ? '註冊失敗' : '登入失敗'));
-      } finally {
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origText; }
+      if (authMode === 'register') {
+        const rank = document.getElementById('authRankInput').value.trim(), name = document.getElementById('authNameInput').value.trim();
+        if (!rank || !name) return setAuthError('註冊時請填寫「級職」與「姓名」');
+        try { await createUserWithEmailAndPassword(auth, virtualEmail, pwd); }
+        catch (err) { setAuthError(err?.code === 'auth/email-already-in-use' ? '此自訂帳號已被註冊' : `註冊失敗（${err?.code || 'unknown'}）`); }
+      } else {
+        try { await signInWithEmailAndPassword(auth, virtualEmail, pwd); }
+        catch (err) { setAuthError((err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') ? '帳號或密碼錯誤' : `登入失敗（${err?.code || 'unknown'}）`); }
       }
     };
     document.getElementById('googleLoginBtn').onclick = async () => {
-      setAuthError('');
-      if (!auth) { setAuthError('Firebase Auth 尚未初始化，請檢查 Console 錯誤'); return showToast('Auth 尚未初始化', true); }
-      if (location.protocol === 'file:') {
-        const msg = '請改用 http://localhost 或 https:// 網址開啟（file:// 不支援 Google 登入）';
-        setAuthError(msg);
-        return showToast(msg, true);
-      }
-      const btn = document.getElementById('googleLoginBtn');
-      const origText = btn ? btn.textContent : '';
-      if (btn) { btn.disabled = true; btn.textContent = '正在開啟 Google 登入...'; }
+      setAuthError(''); if (!auth) return showToast('Auth 尚未初始化', true);
+      if (location.protocol === 'file:') return showToast('請改用 http://localhost 或 https:// 網址開啟', true);
       const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
-        console.error('Google auth error:', err);
-        const code = err?.code || '';
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
-          setAuthError(formatAuthError(err));
-          try {
-            await signInWithRedirect(auth, provider);
-            return;
-          } catch (redirErr) {
-            setAuthError(formatAuthError(redirErr, 'Google 導向登入失敗'));
-          }
-        } else {
-          setAuthError(formatAuthError(err, 'Google 登入失敗'));
-        }
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = origText; }
-      }
+      try { await signInWithPopup(auth, provider); }
+      catch (err) { setAuthError(`Google 登入失敗（${err?.code || 'unknown'}）`); }
     };
     document.getElementById('recheckAuthBtn').onclick = () => { if (currentUser) checkAccessAndGate(currentUser); };
     const handleLogout = async () => {
@@ -1967,30 +1904,17 @@
     document.getElementById('pendingLogoutBtn').onclick = handleLogout;
     document.getElementById('roleLogoutBtn').onclick = handleLogout;
 
-    document.getElementById('verifyRoleBtn').onclick = async () => {
-      const btn = document.getElementById('verifyRoleBtn');
-      const pwd = (document.getElementById('rolePasswordInput').value || '').trim();
+    document.getElementById('verifyRoleBtn').onclick = () => {
+      const pwd = document.getElementById('rolePasswordInput').value;
       if (!pwd) return showToast('請輸入通行碼', true);
       if (pwd === authConfigPasswords.admin && accountRole === 'admin') { sessionRole = 'admin'; state.mode = 'admin'; state.activeTab = 'schedule'; }
       else if (pwd === authConfigPasswords.duty && (accountRole === 'duty' || accountRole === 'admin')) { sessionRole = 'duty'; state.mode = 'duty'; state.activeTab = 'duty'; }
       else if (pwd === authConfigPasswords.viewer) { sessionRole = 'viewer'; state.mode = 'view'; state.activeTab = 'schedule'; }
-      else return showToast(`通行碼錯誤或身分不符（目前帳號身分：${accountRole || '未知'}）`, true);
-      if (btn) btn.disabled = true;
-      try {
-        loadLocalState();
-        applyRolePermissions();
-        renderAll();
-        document.getElementById('authGate').classList.add('hidden');
-        startRealtimeListeners();
-        await pullFromCloudOnce(false);
-        showToast(`已以${sessionRole === 'admin' ? '管理員' : sessionRole === 'duty' ? '值星' : '檢視'}身分登入`);
-      } catch (err) {
-        console.error('verifyRoleBtn failed:', err);
-        document.getElementById('authGate').classList.remove('hidden');
-        showToast(`進入失敗（${err?.code || err?.message || 'ERROR'}）`, true);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+      else return showToast('通行碼錯誤或帳號身分不符', true);
+      document.getElementById('authGate').classList.add('hidden');
+      loadLocalState();
+      applyRolePermissions(); renderAll(); startRealtimeListeners(); pullFromCloudOnce(false);
+      showToast(`已以${sessionRole === 'admin' ? '管理員' : sessionRole === 'duty' ? '值星' : '檢視'}身分登入`);
     };
 
     document.querySelectorAll('.sheet-tab').forEach(btn => {
@@ -2187,7 +2111,7 @@
     document.getElementById('linkGoogleBtn').onclick = async () => { if (!currentUser) return; try { const res = await linkWithPopup(currentUser, new GoogleAuthProvider()); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { providers: getProviderSummary(currentUser).providers, email: currentUser.email || '' }, { merge: true }); showToast('已綁定 Google 帳號'); closeModal('accountLinkModal'); } catch (err) { showToast(`綁定失敗（${err?.code || 'unknown'}）`, true); } };
     document.getElementById('linkPasswordForm').onsubmit = async (e) => { e.preventDefault(); if (!currentUser) return; const u = normalizeUsername(document.getElementById('linkUsernameInput').value), p = document.getElementById('linkPasswordInput').value; if (u.length < 3 || p.length < 6) return showToast('帳號至少3碼、密碼至少6碼', true); try { const res = await linkWithCredential(currentUser, EmailAuthProvider.credential(usernameToVirtualEmail(u), p)); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { username: u, providers: getProviderSummary(currentUser).providers }, { merge: true }); showToast('已設定自訂帳密'); closeModal('accountLinkModal'); } catch (err) { showToast(`設定失敗（${err?.code || 'unknown'}）`, true); } };
     document.getElementById('profileUpdateForm').onsubmit = async (e) => { e.preventDefault(); if (!currentUser) return; const rank = document.getElementById('profileRankInput').value.trim(), name = document.getElementById('profileNameInput').value.trim(); await setDoc(doc(db, 'access_requests', currentUser.uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true }); currentAccessDoc = { ...(currentAccessDoc || {}), rank, name }; showToast('已更新級職與姓名'); closeModal('accountLinkModal'); };
-    document.getElementById('savePasswordsBtn').onclick = async () => { if (!adminGuard() || !authConfigDocRef) return; const v = document.getElementById('newViewerPwdInput').value.trim() || authConfigPasswords.viewer; const d = document.getElementById('newDutyPwdInput').value.trim() || authConfigPasswords.duty; const a = document.getElementById('newAdminPwdInput').value.trim() || authConfigPasswords.admin; await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true }); authConfigPasswords = { viewer: v, duty: d, admin: a }; document.getElementById('newViewerPwdInput').value = ''; document.getElementById('newDutyPwdInput').value = ''; document.getElementById('newAdminPwdInput').value = ''; showToast('已儲存三組通行碼'); };
+    document.getElementById('savePasswordsBtn').onclick = async () => { if (!adminGuard() || !authConfigDocRef) return; const v = document.getElementById('newViewerPwdInput').value.trim() || authConfigPasswords.viewer; const d = document.getElementById('newDutyPwdInput').value.trim() || authConfigPasswords.duty; const a = document.getElementById('newAdminPwdInput').value.trim() || authConfigPasswords.admin; await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true }); authConfigPasswords = { viewer: v, duty: d, admin: a }; showToast('已儲存三組通行碼'); };
 
     let accessDocsCache = new Map();
     const refreshAccessList = async () => { if (!adminGuard() || !db) return; const box = document.getElementById('accessRequestList'); const snap = await getDocs(collection(db, 'access_requests')); const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); accessDocsCache = new Map(docs.map(d => [d.id, d])); box.innerHTML = docs.map(d => `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 flex items-center justify-between gap-2 text-xs"><div><div class="font-bold text-white">${escapeHtml(d.rank||'')} ${escapeHtml(d.name||d.username||d.id)}</div><div class="text-[10px] text-gray-400">狀態:${escapeHtml(d.status||'pending')} / 身分:${escapeHtml(d.role||'viewer')}</div></div><div class="flex gap-1"><button type="button" onclick="window.openEditAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-violet-700 hover:bg-violet-600 text-white text-[10px] font-bold">編輯</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','viewer')" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">檢視</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','duty')" class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[10px]">值星</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','admin')" class="px-1.5 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">管理</button><button type="button" onclick="window.delAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">刪</button></div></div>`).join('') || '<div class="text-xs text-gray-500">無申請紀錄</div>'; };
@@ -2203,66 +2127,30 @@
     document.getElementById('importJsonInput').onchange = async (e) => { if (!adminGuard()) return; const f = e.target.files?.[0]; if (!f) return; try { const data = JSON.parse(await f.text()); applyRemoteLeave(data); applyRemoteDuty(data); await pushBothManual(); showToast('已匯入並同步雲端'); } catch { showToast('JSON 格式錯誤', true); } };
     document.getElementById('resetDemoBtn').onclick = async () => { if (!adminGuard()) return; if (!confirm('確定重設為預設範例資料？')) return; state = createDemoState(); await pushBothManual(); renderAll(); showToast('已重設預設資料'); };
 
-    function renderTextImportRoster() {
-      const box = document.getElementById('textImportRosterList');
+    const renderTextImportChecks = () => {
+      const box = document.getElementById('textImportRosterChecks');
       if (!box) return;
       box.innerHTML = state.soldiers.map(s =>
-        `<label class="flex items-center gap-1 text-[11px] text-gray-200 cursor-pointer"><input type="checkbox" class="ti-sid" data-name="${escapeHtml(s.name)}" value="${escapeHtml(s.id)}" />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`
+        `<label class="flex items-center gap-1 text-[11px] text-gray-200 cursor-pointer truncate"><input type="checkbox" class="ti-sid" value="${escapeHtml(s.name)}" />${escapeHtml(s.rank)}${escapeHtml(s.name)}</label>`
       ).join('');
-      box.querySelectorAll('.ti-sid').forEach(cb => {
-        cb.onchange = () => {
-          const ta = document.getElementById('textImportInput');
-          const name = cb.dataset.name;
-          const lines = (ta.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-          const idx = lines.findIndex(l => l === name || l.startsWith(name + ' '));
-          if (cb.checked) {
-            if (idx === -1) lines.push(name);
-          } else if (idx !== -1) {
-            lines.splice(idx, 1);
-          }
-          ta.value = lines.join('\n');
-        };
-      });
-    }
+    };
     document.getElementById('openTextImportBtn').onclick = () => {
       if (!adminGuard('僅管理員可使用文字自動填表')) return;
       document.getElementById('textImportResult').classList.add('hidden');
-      renderTextImportRoster();
+      renderTextImportChecks();
       openModal('textImportModal');
     };
-    document.getElementById('tiSelectAll').onclick = () => {
+    document.getElementById('tiSelectAllBtn').onclick = () => document.querySelectorAll('.ti-sid').forEach(cb => cb.checked = true);
+    document.getElementById('tiClearChecksBtn').onclick = () => document.querySelectorAll('.ti-sid').forEach(cb => cb.checked = false);
+    document.getElementById('tiInsertCheckedBtn').onclick = () => {
+      const names = [...document.querySelectorAll('.ti-sid:checked')].map(cb => cb.value).filter(Boolean);
+      if (!names.length) return showToast('請先勾選至少一位人員', true);
       const ta = document.getElementById('textImportInput');
-      const existing = (ta.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const map = new Map();
-      existing.forEach(l => {
-        const sp = l.indexOf(' ');
-        const k = sp > 0 ? l.slice(0, sp) : l;
-        map.set(k, l);
-      });
-      document.querySelectorAll('.ti-sid').forEach(cb => {
-        cb.checked = true;
-        if (!map.has(cb.dataset.name)) map.set(cb.dataset.name, cb.dataset.name);
-      });
-      ta.value = [...map.values()].join('\n');
-    };
-    document.getElementById('tiSelectNone').onclick = () => {
-      document.querySelectorAll('.ti-sid').forEach(cb => cb.checked = false);
-      document.getElementById('textImportInput').value = '';
-    };
-    document.querySelectorAll('.ti-chip').forEach(btn => {
-      btn.onclick = () => {
-        const ta = document.getElementById('textImportInput');
-        const chip = btn.dataset.tiChip || '';
-        const lines = (ta.value || '').split(/\r?\n/);
-        const lastIdx = lines.length - 1;
-        if (lastIdx >= 0 && lines[lastIdx].trim()) {
-          lines[lastIdx] = lines[lastIdx].trimEnd() + chip;
-        } else {
-          lines.push(chip.trim());
-        }
-        ta.value = lines.join('\n');
-        ta.focus();
-      };
+      const existingLines = new Set((ta.value || '').split(/\r?\n/).map(l => l.trim().split(/\s+/)[0]).filter(Boolean));
+      const toAdd = names.filter(n => !existingLines.has(n)).map(n => `${n} `);
+      if (!toAdd.length) return showToast('勾選的人員已在輸入框中');
+      ta.value = (ta.value ? ta.value.replace(/\s*$/, '\n') : '') + toAdd.join('\n');
+      ta.focus();
     };
     document.getElementById('textImportSampleBtn').onclick = () => {
       document.getElementById('textImportInput').value =
@@ -2317,8 +2205,7 @@
         const lbl = String(rawLbl || '').trim().replace(/^假$/, '');
         if (!lbl || lbl === '在營' || lbl === '清除') return '';
         if (codeMap.has(lbl)) return codeMap.get(lbl);
-        const sortedEntries = [...codeMap.entries()].sort((a, b) => b[0].length - a[0].length);
-        for (const [k, v] of sortedEntries) {
+        for (const [k, v] of codeMap.entries()) {
           if (lbl.startsWith(k)) return v;
         }
         return '';
@@ -2495,59 +2382,7 @@
       showToast(`已批次更新 ${sids.length} 位人員額度`);
     };
 
-    window.addEventListener('error', (ev) => {
-      const msg = ev?.message || '腳本執行錯誤';
-      if (document.getElementById('authGate') && !document.getElementById('authGate').classList.contains('hidden')) {
-        setAuthError(`頁面錯誤：${msg}`);
-      }
-    });
-    window.addEventListener('unhandledrejection', (ev) => {
-      const reason = ev?.reason;
-      if (document.getElementById('authGate') && !document.getElementById('authGate').classList.contains('hidden')) {
-        setAuthError(formatAuthError(reason, '未處理的登入錯誤'));
-      }
-    });
-    if (auth) {
-      getRedirectResult(auth).catch((err) => {
-        console.error('Redirect result error:', err);
-        setAuthError(formatAuthError(err, 'Google 導向登入失敗'));
-      });
-      onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
-    }
+    if (auth) onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
   </script>
-
-  <script>
-    (function() {
-      function bindFallback() {
-        var form = document.getElementById('authCredForm');
-        var gBtn = document.getElementById('googleLoginBtn');
-        var hint = document.getElementById('authErrorHint');
-        function showHint(msg) {
-          if (!hint) return;
-          hint.textContent = msg;
-          hint.classList.remove('hidden');
-        }
-        if (form && !form.dataset.esmBound) {
-          form.addEventListener('submit', function(e) {
-            if (window.__5b1cAuthReady) return;
-            e.preventDefault();
-            showHint('Firebase 模組尚未載入完成或被網路/擴充功能封鎖，請稍後再試或檢查 Console。');
-          });
-        }
-        if (gBtn && !gBtn.dataset.esmBound) {
-          gBtn.addEventListener('click', function() {
-            if (window.__5b1cAuthReady) return;
-            showHint('Firebase 模組尚未載入完成或被網路/擴充功能封鎖，請改用 http://localhost 或 https:// 網址開啟。');
-          });
-        }
-      }
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bindFallback);
-      } else {
-        bindFallback();
-      }
-    })();
-  </script>
-
 </body>
 </html>
