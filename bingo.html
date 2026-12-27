@@ -1138,8 +1138,9 @@
         dutyReady = true;
         if (snap.exists()) {
           const d = snap.data();
-          if (!pushing.duty) {
-            dirty.duty = false;
+          if (snap.metadata.hasPendingWrites) return;
+          const remoteRev = Number(d.rev) || 0;
+          if (!pushing.duty && !dirty.duty && remoteRev > (Number(lastAppliedDutyRev) || 0)) {
             applyRemoteDuty(d);
           }
           state.lastSyncAt = Date.now();
@@ -1425,7 +1426,7 @@
       return state.dutyRecords[state.currentMonth][day] = r;
     }
     function showToast(msg, isError = false) { const c = document.getElementById('toastContainer'), el = document.createElement('div'); el.className = `toast-item px-3.5 py-2 rounded-xl text-xs font-bold shadow-lg border ${isError ? 'bg-red-900 border-red-600 text-red-100' : 'bg-[#262626] border-emerald-600/70 text-emerald-200'}`; el.textContent = msg; c.appendChild(el); setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2200); }
-    const escapeHtml = (str) => String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+    const escapeHtml = (str) => String(str).replace(/[&<>"'`/]/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;','/':'&#47;' }[s]));
     window.openModal = (id) => document.getElementById(id).classList.remove('hidden');
     window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
@@ -1578,14 +1579,12 @@
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = mode === 'manual' ? 'manual' : (mode === 'auto' ? 'auto' : 'idle');
       if (dutyShiftMode === 'auto') lastAutoShiftStamp = '';
-      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
       pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
     window.setDutyManualShift = (shift) => {
       if (!canControlDutyBeacon()) return showToast('檢視者僅供唯讀，無法控制燈號', true);
       dutyShiftMode = 'manual'; dutyManualShift = shift;
-      state.dutyRev = (Number(state.dutyRev) || 0) + 1;
       pushScopeNow('duty', false);
       renderDutyTab(getMonthMeta(state.currentMonth));
     };
@@ -1913,17 +1912,30 @@
     document.getElementById('pendingLogoutBtn').onclick = handleLogout;
     document.getElementById('roleLogoutBtn').onclick = handleLogout;
 
-    document.getElementById('verifyRoleBtn').onclick = () => {
-      const pwd = document.getElementById('rolePasswordInput').value;
+    document.getElementById('verifyRoleBtn').onclick = async () => {
+      const btn = document.getElementById('verifyRoleBtn');
+      const pwd = (document.getElementById('rolePasswordInput').value || '').trim();
       if (!pwd) return showToast('請輸入通行碼', true);
       if (pwd === authConfigPasswords.admin && accountRole === 'admin') { sessionRole = 'admin'; state.mode = 'admin'; state.activeTab = 'schedule'; }
       else if (pwd === authConfigPasswords.duty && (accountRole === 'duty' || accountRole === 'admin')) { sessionRole = 'duty'; state.mode = 'duty'; state.activeTab = 'duty'; }
       else if (pwd === authConfigPasswords.viewer) { sessionRole = 'viewer'; state.mode = 'view'; state.activeTab = 'schedule'; }
-      else return showToast('通行碼錯誤或帳號身分不符', true);
-      document.getElementById('authGate').classList.add('hidden');
-      loadLocalState();
-      applyRolePermissions(); renderAll(); startRealtimeListeners(); pullFromCloudOnce(false);
-      showToast(`已以${sessionRole === 'admin' ? '管理員' : sessionRole === 'duty' ? '值星' : '檢視'}身分登入`);
+      else return showToast(`通行碼錯誤或身分不符（目前帳號身分：${accountRole || '未知'}）`, true);
+      if (btn) btn.disabled = true;
+      try {
+        loadLocalState();
+        applyRolePermissions();
+        renderAll();
+        document.getElementById('authGate').classList.add('hidden');
+        startRealtimeListeners();
+        await pullFromCloudOnce(false);
+        showToast(`已以${sessionRole === 'admin' ? '管理員' : sessionRole === 'duty' ? '值星' : '檢視'}身分登入`);
+      } catch (err) {
+        console.error('verifyRoleBtn failed:', err);
+        document.getElementById('authGate').classList.remove('hidden');
+        showToast(`進入失敗（${err?.code || err?.message || 'ERROR'}）`, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
 
     document.querySelectorAll('.sheet-tab').forEach(btn => {
@@ -2120,7 +2132,7 @@
     document.getElementById('linkGoogleBtn').onclick = async () => { if (!currentUser) return; try { const res = await linkWithPopup(currentUser, new GoogleAuthProvider()); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { providers: getProviderSummary(currentUser).providers, email: currentUser.email || '' }, { merge: true }); showToast('已綁定 Google 帳號'); closeModal('accountLinkModal'); } catch (err) { showToast(`綁定失敗（${err?.code || 'unknown'}）`, true); } };
     document.getElementById('linkPasswordForm').onsubmit = async (e) => { e.preventDefault(); if (!currentUser) return; const u = normalizeUsername(document.getElementById('linkUsernameInput').value), p = document.getElementById('linkPasswordInput').value; if (u.length < 3 || p.length < 6) return showToast('帳號至少3碼、密碼至少6碼', true); try { const res = await linkWithCredential(currentUser, EmailAuthProvider.credential(usernameToVirtualEmail(u), p)); currentUser = res.user; await setDoc(doc(db, 'access_requests', currentUser.uid), { username: u, providers: getProviderSummary(currentUser).providers }, { merge: true }); showToast('已設定自訂帳密'); closeModal('accountLinkModal'); } catch (err) { showToast(`設定失敗（${err?.code || 'unknown'}）`, true); } };
     document.getElementById('profileUpdateForm').onsubmit = async (e) => { e.preventDefault(); if (!currentUser) return; const rank = document.getElementById('profileRankInput').value.trim(), name = document.getElementById('profileNameInput').value.trim(); await setDoc(doc(db, 'access_requests', currentUser.uid), { rank, name, updatedAt: serverTimestamp() }, { merge: true }); currentAccessDoc = { ...(currentAccessDoc || {}), rank, name }; showToast('已更新級職與姓名'); closeModal('accountLinkModal'); };
-    document.getElementById('savePasswordsBtn').onclick = async () => { if (!adminGuard() || !authConfigDocRef) return; const v = document.getElementById('newViewerPwdInput').value.trim() || authConfigPasswords.viewer; const d = document.getElementById('newDutyPwdInput').value.trim() || authConfigPasswords.duty; const a = document.getElementById('newAdminPwdInput').value.trim() || authConfigPasswords.admin; await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true }); authConfigPasswords = { viewer: v, duty: d, admin: a }; showToast('已儲存三組通行碼'); };
+    document.getElementById('savePasswordsBtn').onclick = async () => { if (!adminGuard() || !authConfigDocRef) return; const v = document.getElementById('newViewerPwdInput').value.trim() || authConfigPasswords.viewer; const d = document.getElementById('newDutyPwdInput').value.trim() || authConfigPasswords.duty; const a = document.getElementById('newAdminPwdInput').value.trim() || authConfigPasswords.admin; await setDoc(authConfigDocRef, { viewerPassword: v, dutyPassword: d, adminPassword: a, updatedAt: serverTimestamp() }, { merge: true }); authConfigPasswords = { viewer: v, duty: d, admin: a }; document.getElementById('newViewerPwdInput').value = ''; document.getElementById('newDutyPwdInput').value = ''; document.getElementById('newAdminPwdInput').value = ''; showToast('已儲存三組通行碼'); };
 
     let accessDocsCache = new Map();
     const refreshAccessList = async () => { if (!adminGuard() || !db) return; const box = document.getElementById('accessRequestList'); const snap = await getDocs(collection(db, 'access_requests')); const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); accessDocsCache = new Map(docs.map(d => [d.id, d])); box.innerHTML = docs.map(d => `<div class="bg-[#121212] border border-[#2d2d2d] rounded-lg p-2 flex items-center justify-between gap-2 text-xs"><div><div class="font-bold text-white">${escapeHtml(d.rank||'')} ${escapeHtml(d.name||d.username||d.id)}</div><div class="text-[10px] text-gray-400">狀態:${escapeHtml(d.status||'pending')} / 身分:${escapeHtml(d.role||'viewer')}</div></div><div class="flex gap-1"><button type="button" onclick="window.openEditAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-violet-700 hover:bg-violet-600 text-white text-[10px] font-bold">編輯</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','viewer')" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">檢視</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','duty')" class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[10px]">值星</button><button type="button" onclick="window.setAccessDoc('${escapeHtml(d.id)}','approved','admin')" class="px-1.5 py-0.5 rounded bg-amber-600 text-black text-[10px] font-bold">管理</button><button type="button" onclick="window.delAccessDoc('${escapeHtml(d.id)}')" class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">刪</button></div></div>`).join('') || '<div class="text-xs text-gray-500">無申請紀錄</div>'; };
@@ -2250,7 +2262,8 @@
         const lbl = String(rawLbl || '').trim().replace(/^假$/, '');
         if (!lbl || lbl === '在營' || lbl === '清除') return '';
         if (codeMap.has(lbl)) return codeMap.get(lbl);
-        for (const [k, v] of codeMap.entries()) {
+        const sortedEntries = [...codeMap.entries()].sort((a, b) => b[0].length - a[0].length);
+        for (const [k, v] of sortedEntries) {
           if (lbl.startsWith(k)) return v;
         }
         return '';
