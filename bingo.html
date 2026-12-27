@@ -633,7 +633,7 @@
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import {
       getAuth, GoogleAuthProvider, EmailAuthProvider,
-      signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signInWithPopup, signInWithRedirect, getRedirectResult, signInWithEmailAndPassword, createUserWithEmailAndPassword,
       linkWithPopup, linkWithCredential, signOut, onAuthStateChanged
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
     import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -1876,29 +1876,81 @@
     document.getElementById('authTabLoginBtn').onclick = () => switchAuthMode('login');
     document.getElementById('authTabRegisterBtn').onclick = () => switchAuthMode('register');
     document.getElementById('authUsernameInput').oninput = (e) => { document.getElementById('authVirtualPreview').textContent = `${normalizeUsername(e.target.value) || '...'}@${VIRTUAL_DOMAIN}`; };
+    function formatAuthError(err, fallbackPrefix = '登入失敗') {
+      const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') return '此網域尚未加入 Firebase Authorized domains，請到 Firebase Console 新增。';
+      if (code === 'auth/operation-not-allowed') return 'Firebase 尚未啟用此登入方式（Google / Email）。';
+      if (code === 'auth/popup-blocked') return '瀏覽器封鎖彈窗，已改為導向登入。';
+      if (code === 'auth/popup-closed-by-user') return '已取消 Google 登入視窗。';
+      if (code === 'auth/network-request-failed') return '網路連線逾時或被防火牆阻擋。';
+      if (code === 'auth/email-already-in-use') return '此自訂帳號已被註冊。';
+      if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') return '帳號或密碼錯誤。';
+      return `${fallbackPrefix}（${code || err?.message || 'unknown'}）`;
+    }
+
+    const syncAuthPreview = () => {
+      const inp = document.getElementById('authUsernameInput');
+      const prev = document.getElementById('authVirtualPreview');
+      if (inp && prev) prev.textContent = `${normalizeUsername(inp.value) || '...'}@${VIRTUAL_DOMAIN}`;
+    };
+    syncAuthPreview();
+
     document.getElementById('authCredForm').onsubmit = async (e) => {
       e.preventDefault(); setAuthError('');
-      if (!auth) return setAuthError('Auth 尚未初始化');
+      if (!auth) return setAuthError('Firebase Auth 尚未初始化，請檢查 Console 錯誤');
+      const submitBtn = document.getElementById('authCredSubmitBtn');
       const username = normalizeUsername(document.getElementById('authUsernameInput').value), pwd = document.getElementById('authPasswordInput').value;
       if (!username || username.length < 3) return setAuthError('請輸入至少 3 個英數字的自訂帳號');
       if (!pwd || pwd.length < 6) return setAuthError('密碼至少需要 6 碼');
       const virtualEmail = usernameToVirtualEmail(username);
-      if (authMode === 'register') {
-        const rank = document.getElementById('authRankInput').value.trim(), name = document.getElementById('authNameInput').value.trim();
-        if (!rank || !name) return setAuthError('註冊時請填寫「級職」與「姓名」');
-        try { await createUserWithEmailAndPassword(auth, virtualEmail, pwd); }
-        catch (err) { setAuthError(err?.code === 'auth/email-already-in-use' ? '此自訂帳號已被註冊' : `註冊失敗（${err?.code || 'unknown'}）`); }
-      } else {
-        try { await signInWithEmailAndPassword(auth, virtualEmail, pwd); }
-        catch (err) { setAuthError((err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') ? '帳號或密碼錯誤' : `登入失敗（${err?.code || 'unknown'}）`); }
+      const origText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = authMode === 'register' ? '註冊中...' : '登入中...'; }
+      try {
+        if (authMode === 'register') {
+          const rank = document.getElementById('authRankInput').value.trim(), name = document.getElementById('authNameInput').value.trim();
+          if (!rank || !name) { setAuthError('註冊時請填寫「級職」與「姓名」'); return; }
+          await createUserWithEmailAndPassword(auth, virtualEmail, pwd);
+        } else {
+          await signInWithEmailAndPassword(auth, virtualEmail, pwd);
+        }
+      } catch (err) {
+        console.error('Cred auth error:', err);
+        setAuthError(formatAuthError(err, authMode === 'register' ? '註冊失敗' : '登入失敗'));
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origText; }
       }
     };
     document.getElementById('googleLoginBtn').onclick = async () => {
-      setAuthError(''); if (!auth) return showToast('Auth 尚未初始化', true);
-      if (location.protocol === 'file:') return showToast('請改用 http://localhost 或 https:// 網址開啟', true);
+      setAuthError('');
+      if (!auth) { setAuthError('Firebase Auth 尚未初始化，請檢查 Console 錯誤'); return showToast('Auth 尚未初始化', true); }
+      if (location.protocol === 'file:') {
+        const msg = '請改用 http://localhost 或 https:// 網址開啟（file:// 不支援 Google 登入）';
+        setAuthError(msg);
+        return showToast(msg, true);
+      }
+      const btn = document.getElementById('googleLoginBtn');
+      const origText = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '正在開啟 Google 登入...'; }
       const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
-      try { await signInWithPopup(auth, provider); }
-      catch (err) { setAuthError(`Google 登入失敗（${err?.code || 'unknown'}）`); }
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error('Google auth error:', err);
+        const code = err?.code || '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
+          setAuthError(formatAuthError(err));
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr) {
+            setAuthError(formatAuthError(redirErr, 'Google 導向登入失敗'));
+          }
+        } else {
+          setAuthError(formatAuthError(err, 'Google 登入失敗'));
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+      }
     };
     document.getElementById('recheckAuthBtn').onclick = () => { if (currentUser) checkAccessAndGate(currentUser); };
     const handleLogout = async () => {
@@ -2440,7 +2492,25 @@
       showToast(`已批次更新 ${sids.length} 位人員額度`);
     };
 
-    if (auth) onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
+    window.addEventListener('error', (ev) => {
+      const msg = ev?.message || '腳本執行錯誤';
+      if (document.getElementById('authGate') && !document.getElementById('authGate').classList.contains('hidden')) {
+        setAuthError(`頁面錯誤：${msg}`);
+      }
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const reason = ev?.reason;
+      if (document.getElementById('authGate') && !document.getElementById('authGate').classList.contains('hidden')) {
+        setAuthError(formatAuthError(reason, '未處理的登入錯誤'));
+      }
+    });
+    if (auth) {
+      getRedirectResult(auth).catch((err) => {
+        console.error('Redirect result error:', err);
+        setAuthError(formatAuthError(err, 'Google 導向登入失敗'));
+      });
+      onAuthStateChanged(auth, (user) => checkAccessAndGate(user));
+    }
   </script>
 </body>
 </html>
