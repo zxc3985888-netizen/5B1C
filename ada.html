@@ -753,7 +753,7 @@ service cloud.firestore {
     const DEFAULT_CODES = [
       { id: 'rest', label: '休.例假', bg: '#b39ddb', text: '#1a102b', category: 'leave', isComfort: false },
       { id: 'comfort', label: '慰勞', bg: '#38bdf8', text: '#082f49', category: 'comfort', isComfort: true },
-      { id: 'comp', label: '補假', bg: '#2dd4bf', text: '#042f2e', category: 'comfort', isComfort: false },
+      { id: 'comp', label: '補假', bg: '#2dd4bf', text: '#042f2e', category: 'comp', isComfort: false },
       { id: 'train', label: '受訓', bg: '#fb923c', text: '#431407', category: 'other_leave', isComfort: false },
       { id: 'stay', label: '留守', bg: '#86efac', text: '#052e16', category: 'duty_stay', isComfort: false },
       { id: 'guard', label: '值星官', bg: '#ef4444', text: '#ffffff', category: 'duty_guard', isComfort: false },
@@ -1214,6 +1214,7 @@ service cloud.firestore {
         lastSyncAt: Date.now(),
         updatedAt: Math.max(Number(state.updatedAt) || 0, Number(data.updatedAt) || 0)
       };
+      normalizeCategoriesAndCodes(state);
       saveLocalState();
       renderAll();
       setTimeout(() => { isApplyingLeave = false; }, 60);
@@ -1242,6 +1243,7 @@ service cloud.firestore {
         lastSyncAt: Date.now(),
         updatedAt: Math.max(Number(state.updatedAt) || 0, Number(data.updatedAt) || 0)
       };
+      normalizeCategoriesAndCodes(state);
       saveLocalState();
       renderAll();
       setTimeout(() => { isApplyingDuty = false; }, 60);
@@ -1565,23 +1567,46 @@ service cloud.firestore {
     }
     function getMonthDelta(s, ym) {
       const meta = getMonthMeta(ym), rec = state.records?.[ym]?.[s.id] || {};
-      let holidayDutyPlus = 0, weekdayCompMinus = 0, comfortMonth = 0, compMonth = 0;
+      let holidayDutyPlus = 0, weekdayCompMinus = 0, holidayCompUsed = 0, comfortMonth = 0, compMonth = 0;
       meta.days.forEach(d => {
         const c = getCodeObj(rec[d.day] || '');
         if (!c) return;
         const off = d.isWeekend || d.isHoliday;
         const bucket = getCodeStatBucket(c);
-        if (off && ['guard','duty_sgt','stay'].includes(c.id)) holidayDutyPlus++;
-        if (!off && (c.id === 'comp' || bucket === 'comp')) weekdayCompMinus++;
-        if (bucket === 'comfort' || (c.isComfort && c.id !== 'comp' && bucket !== 'comp')) comfortMonth++;
-        if (bucket === 'comp' || c.id === 'comp') compMonth++;
+        const isHolidayDuty = ['guard','duty_sgt','stay'].includes(c.id) || ['duty_guard','duty_stay'].includes(c.category);
+        if (off && isHolidayDuty) holidayDutyPlus++;
+        const isComp = (c.id === 'comp' || bucket === 'comp');
+        if (isComp) {
+          compMonth++;
+          if (!off) weekdayCompMinus++;
+          else holidayCompUsed++;
+        }
+        if (bucket === 'comfort' || (c.isComfort && !isComp)) comfortMonth++;
       });
-      return { holidayDutyPlus, weekdayCompMinus, comfortMonth, compMonth, adj: typeof state.adjustments?.[ym]?.[s.id] === 'number' ? state.adjustments[ym][s.id] : 0 };
+      return { holidayDutyPlus, weekdayCompMinus, holidayCompUsed, comfortMonth, compMonth, adj: typeof state.adjustments?.[ym]?.[s.id] === 'number' ? state.adjustments[ym][s.id] : 0 };
     }
-    function calcSoldierStats(s, targetYm = state.currentMonth, depth = 0) {
-      const [y, m] = targetYm.split('-').map(Number), prevDt = new Date(y, m - 2, 1), prevYm = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}`;
-      let prevOwed = Number(s.prevOwed) || 0; if (depth < 24 && state.records?.[prevYm]) prevOwed = calcSoldierStats(s, prevYm, depth + 1).owed;
-      const delta = getMonthDelta(s, targetYm), owed = prevOwed + delta.holidayDutyPlus - delta.weekdayCompMinus + delta.adj;
+    function findLatestPriorMonth(targetYm, maxLookback = 36) {
+      const [y, m] = targetYm.split('-').map(Number);
+      for (let step = 1; step <= maxLookback; step++) {
+        const dt = new Date(y, m - 1 - step, 1);
+        const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        if (state.records?.[ym]) return ym;
+      }
+      return null;
+    }
+    function calcSoldierStats(s, targetYm = state.currentMonth, depth = 0, visited = null) {
+      const seen = visited || new Set();
+      if (seen.has(targetYm) || depth > 36) {
+        const delta = getMonthDelta(s, targetYm);
+        const basePrev = Number(s.prevOwed) || 0;
+        return { prevOwed: basePrev, adj: delta.adj, owed: basePrev + delta.holidayDutyPlus - delta.weekdayCompMinus + delta.adj, yrComfortUsed: 0, yrCompUsed: 0, holidayCompUsed: delta.holidayCompUsed, comfortUsedAdj: 0, comfortRemainAdj: 0, yrComfortRemain: Number(s.annualComfort) || 0 };
+      }
+      seen.add(targetYm);
+      const priorYm = findLatestPriorMonth(targetYm, 36);
+      let prevOwed = Number(s.prevOwed) || 0;
+      if (priorYm) prevOwed = calcSoldierStats(s, priorYm, depth + 1, seen).owed;
+      const delta = getMonthDelta(s, targetYm);
+      const owed = prevOwed + delta.holidayDutyPlus - delta.weekdayCompMinus + delta.adj;
       const yr = targetYm.slice(0, 4), yrPrefix = `${yr}-`;
       let yrComfort = 0;
       Object.keys(state.records || {}).forEach(k => { if (k.startsWith(yrPrefix)) yrComfort += getMonthDelta(s, k).comfortMonth; });
@@ -1591,9 +1616,15 @@ service cloud.firestore {
       const yrBaseline = hasYearBaseline ? (Number(state.comfortYearBaselines[yr][s.id]) || 0) : (Number(s.histComfort) || 0);
       const yrComfortUsed = yrBaseline + yrComfort + comfortUsedAdj;
       const yrComfortRemain = (Number(s.annualComfort) || 0) - yrComfortUsed + comfortRemainAdj;
-      let yrCompUsed = 0;
-      Object.keys(state.records || {}).forEach(k => { if (k.startsWith(yrPrefix)) yrCompUsed += getMonthDelta(s, k).compMonth; });
-      return { prevOwed, adj: delta.adj, owed, yrComfortUsed, yrCompUsed, comfortUsedAdj, comfortRemainAdj, yrComfortRemain };
+      let yrCompUsed = 0, yrHolidayCompUsed = 0;
+      Object.keys(state.records || {}).forEach(k => {
+        if (k.startsWith(yrPrefix)) {
+          const d = getMonthDelta(s, k);
+          yrCompUsed += d.compMonth;
+          yrHolidayCompUsed += d.holidayCompUsed;
+        }
+      });
+      return { prevOwed, adj: delta.adj, owed, yrComfortUsed, yrCompUsed, yrHolidayCompUsed, holidayCompUsed: delta.holidayCompUsed, comfortUsedAdj, comfortRemainAdj, yrComfortRemain };
     }
 
     document.getElementById('resetYearComfortBtn').onclick = () => {
@@ -1693,7 +1724,7 @@ service cloud.firestore {
         let row = `<tr><td class="sticky-left px-1.5 text-[11px] font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" style="width:94px;min-width:94px;max-width:94px;height:26px;background:${rc.bg};color:${rc.text};" onclick="window.onNameClick('${escapeHtml(s.id)}')">${escapeHtml(s.rank)}${escapeHtml(s.name)}</td>`;
         meta.days.forEach(d => {
           const c = getCodeObj(getCell(s.id, d.day));
-          if (!c || ['incamp','duty_stay','duty_guard'].includes(c.category)) dailyInCamp[d.day]++; else if (['leave','comfort'].includes(c.category)) dailyLeave[d.day]++; else if (c.id === 'train') dailyTrain[d.day]++;
+          if (!c || ['incamp','duty_stay','duty_guard'].includes(c.category)) dailyInCamp[d.day]++; else if (c.category === 'leave') dailyLeave[d.day]++; else if (c.id === 'train') dailyTrain[d.day]++;
           const pillHtml = c ? `<div class="pill" style="background:${c.bg};color:${c.text};">${escapeHtml(c.label)}</div>` : `<div class="pill text-[10px] text-gray-600/60">·</div>`;
           row += `<td class="${d.isHoliday ? 'bg-[#1f1a0f]' : d.isWeekend ? 'bg-[#171212]' : 'bg-[#121212]'}"><div class="cell-box" data-sid="${escapeHtml(s.id)}" data-day="${d.day}">${pillHtml}</div></td>`;
         });
@@ -2527,8 +2558,10 @@ service cloud.firestore {
             soldier.annualComfort = Math.max(0, val);
             quotaUpdated++;
           } else if (key === '已慰' || key === '年已慰' || key === '年初已慰') {
-            soldier.histComfort = Math.max(0, val);
-            state.comfortYearBaselines[yr][sid] = Math.max(0, val);
+            const usedAdj = typeof state.comfortAdjustments?.[yr]?.used?.[sid] === 'number' ? state.comfortAdjustments[yr].used[s.id] : 0;
+            const adjBase = Math.max(0, val - usedAdj);
+            soldier.histComfort = adjBase;
+            state.comfortYearBaselines[yr][sid] = adjBase;
             quotaUpdated++;
           }
         }
